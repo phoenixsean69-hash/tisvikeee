@@ -1,0 +1,37 @@
+{
+  "name": "tisvike",
+  "version": "3.0.0",
+  "private": true,
+  "main": "index.js",
+  "scripts": {
+    "start": "expo start",
+    "android": "expo start --android",
+    "start:clean": "expo start --clear",
+    "test:source": "node scripts/check-project.js",
+    "test": "node scripts/check-project.js",
+    "test:logic": "node scripts/test-logic.js",
+    "test:safety": "node scripts/test-safety.js"
+  },
+  "dependencies": {
+    "expo": "~58.0.0",
+    "react": "19.3.0",
+    "react-native": "0.88.1",
+    "@react-native-async-storage/async-storage": "2.2.0",
+    "expo-location": "~58.0.18",
+    "expo-sms": "~58.0.0",
+    "expo-sensors": "~58.0.4",
+    "expo-dev-client": "~58.0.6",
+    "expo-modules-core": "~58.0.26"
+  },
+  "devDependencies": {
+    "babel-preset-expo": "~58.0.0"
+  },
+  "engines": {
+    "node": ">=22.13.0"
+  },
+  "expo": {
+    "autolinking": {
+      "nativeModulesDir": "./modules"
+    }
+  }
+}

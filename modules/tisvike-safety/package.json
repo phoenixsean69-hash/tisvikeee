@@ -1,0 +1,7 @@
+{
+  "name": "tisvike-safety",
+  "version": "1.0.0",
+  "private": true,
+  "main": "index.js",
+  "description": "Local Android-only auto SMS and calling bridge for the Tisvike project"
+}

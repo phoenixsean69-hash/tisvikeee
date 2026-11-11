@@ -1,0 +1,6 @@
+{
+  "files.eol": "\n",
+  "editor.tabSize": 2,
+  "editor.formatOnSave": false,
+  "files.exclude": { "**/.expo": true, "**/node_modules": true }
+}
