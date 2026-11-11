@@ -6,5 +6,10 @@ web-build/
 .DS_Store
 .env
 *.keystore
-android/
-ios/
+/android/
+/ios/
+
+# Old source snapshots stay local; never send them to EAS
+Backups/
+*.before-metro-fix*
+package.json.backup
