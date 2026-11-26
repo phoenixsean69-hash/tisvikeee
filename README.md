@@ -42,3 +42,8 @@ Every change in `modules/tisvike-safety/android` or app permissions requires a *
 `npm run test:safety`
 
 These tests inspect source and synthetic sensor sequences; they are **not physical device verification or an Android Gradle compilation**. See `TEST_CHECKLIST.md` for supervised physical-device tests.
+
+
+### v3.2 migration safety
+
+Previous automatic SOS opt-in is intentionally reset when v3.2 is first installed. The lower gentle-shake threshold requires fresh user consent before any automatic messages/calls are attempted. Enable monitoring again in Profile only after using Motion test.

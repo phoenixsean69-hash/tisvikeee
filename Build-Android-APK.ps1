@@ -10,5 +10,7 @@ if ($LASTEXITCODE -ne 0) { throw 'Expo package version alignment failed.' }
 if ($LASTEXITCODE -ne 0) { throw 'Source check failed.' }
 & npm.cmd run test:safety
 if ($LASTEXITCODE -ne 0) { throw 'Motion detector tests failed.' }
+& npm.cmd run test:native
+if ($LASTEXITCODE -ne 0) { throw 'Expo native autolinking check failed; no APK requested.' }
 & npx.cmd eas-cli@latest build --platform android --profile development
 if ($LASTEXITCODE -ne 0) { throw 'EAS build did not succeed. See the build log; there is no APK yet.' }

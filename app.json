@@ -38,7 +38,10 @@
       "mode": "lock-screen-safety-beta",
       "automaticSOS": "opt-in",
       "foregroundService": "manual-start",
-      "backgroundTracking": "only while foreground service survives"
+      "backgroundTracking": "only while foreground service survives",
+      "eas": {
+        "projectId": "681a53fe-117e-4bf7-8797-313bb9cdc44b"
+      }
     }
   }
 }
