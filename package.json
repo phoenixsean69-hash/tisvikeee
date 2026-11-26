@@ -1,6 +1,6 @@
 {
   "name": "tisvike",
-  "version": "3.0.0",
+  "version": "3.4.0",
   "private": true,
   "main": "index.js",
   "scripts": {
@@ -10,7 +10,11 @@
     "test:source": "node scripts/check-project.js",
     "test": "node scripts/check-project.js",
     "test:logic": "node scripts/test-logic.js",
-    "test:safety": "node scripts/test-safety.js"
+    "test:safety": "node scripts/test-safety.js",
+    "test:native": "node scripts/check-native-link.js",
+    "test:encoding": "node scripts/test-encoding.js",
+    "test:emergency": "node scripts/test-emergency.js",
+    "test:flows": "node scripts/test-v34.js"
   },
   "dependencies": {
     "expo": "~58.0.0",
@@ -21,7 +25,9 @@
     "expo-sms": "~58.0.0",
     "expo-sensors": "~58.0.4",
     "expo-dev-client": "~58.0.6",
-    "expo-modules-core": "~58.0.26"
+    "expo-modules-core": "~58.0.26",
+    "expo-audio": "~58.0.11",
+    "react-native-webview": "14.0.1"
   },
   "devDependencies": {
     "babel-preset-expo": "~58.0.0"

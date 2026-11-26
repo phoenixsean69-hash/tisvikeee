@@ -41,8 +41,10 @@ export async function shareText(message) {
 }
 
 export async function openDirections(destination) {
-  if (!destination?.trim()) throw new Error('Set a destination first.');
-  const url = `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(destination.trim())}&travelmode=driving`;
+  const point = destination && Number.isFinite(destination.lat) && Number.isFinite(destination.lon)
+    ? `${destination.lat.toFixed(6)},${destination.lon.toFixed(6)}` : typeof destination === 'string' ? destination.trim() : '';
+  if (!point) throw new Error('Choose a saved place first.');
+  const url = `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(point)}&travelmode=driving`;
   await Linking.openURL(url);
 }
 

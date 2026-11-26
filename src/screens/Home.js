@@ -10,9 +10,9 @@ export default function Home({ c, trip, onRide, onSOS, onTrusted, onContacts, on
         <Label size={12} color={c.blue} weight="900" style={{ letterSpacing: 1.3, marginBottom: 12 }}>YOUR SAFE WAY HOME</Label>
         <Label size={34} color={c.ink} weight="900" style={{ lineHeight: 39, letterSpacing: -1.2 }}>Home safe.{'\n'}That's the plan.</Label>
       </View>
-      <Action title="Get me home" hint="Arrange a safe way back" tone="blue" c={c} height={96} badge="→" onPress={onRide} />
+      <Action title="Get me home" hint="Arrange a safe way back" tone="blue" c={c} height={96} badge=">" onPress={onRide} />
       <Action title="Help now" hint="Call or message someone" tone="red" c={c} height={96} badge="!" onPress={onSOS} />
-      <Action title="Trusted driver" tone="orange" c={c} height={74} badge="→" onPress={onTrusted} />
+      <Action title="Trusted driver" tone="orange" c={c} height={74} badge=">" onPress={onTrusted} />
       {trip ? (
         <Card c={c} bg={c.orangeSoft} style={{ marginTop: 10, borderColor: c.orange }}>
           <Label color={c.ink} size={17} weight="900">Journey in progress</Label>

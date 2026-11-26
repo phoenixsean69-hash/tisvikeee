@@ -6,13 +6,13 @@ const FAQ = [
   { words: ['drive', 'car', 'drunk', 'drink', 'alcohol'], question: 'I have been drinking. Can I drive?',
     answer: 'No. Avoid driving after drinking. Call a sober person you trust or arrange reputable transport. Do not use a self-estimated blood alcohol level to decide.' },
   { words: ['friend', 'unconscious', 'vomit', 'unresponsive'], question: 'My friend is unresponsive.',
-    answer: 'Call emergency medical services immediately. Stay with them, monitor breathing and follow the dispatcher’s instructions. Do not give them more alcohol.' },
+    answer: 'Call emergency medical services immediately. Stay with them, monitor breathing and follow emergency operator instructions. Do not give them more alcohol.' },
   { words: ['driver', 'ride', 'home', 'taxi'], question: 'How can I get home safely?',
     answer: 'Use Get me home to contact a trusted sober driver, or look for transport nearby. Confirm details directly before travelling.' },
   { words: ['lost', 'location', 'where'], question: 'I do not know where I am.',
-    answer: 'Use Help now → Share my location. It will request a GPS position and open your phone sharing menu. You must send it to someone.' },
+    answer: 'Use Help now > Share my location. It will request a GPS position and open your phone sharing menu. You must send it to someone.' },
   { words: ['panic', 'danger', 'emergency', 'help'], question: 'I need help right now.',
-    answer: 'Open Help now. Call a trusted contact or use your phone’s emergency dialer. The SOS button prepares a message; it does not automatically send it.' },
+    answer: 'Open Help now. Call a trusted contact or use the emergency dialer. Automatic messages and calls only operate when you have opted in and the 15-second check expires while Tisvike is open.' },
 ];
 
 export function answerQuestion(input) {
@@ -27,7 +27,7 @@ export default function Feature({ type, c, goBack, onHelp }) {
   const [question, setQuestion] = useState('');
   const [answer, setAnswer] = useState('');
   return <View>
-    <View style={{ alignSelf: 'flex-start', marginBottom: 17 }}><MiniButton c={c} label="← Back" onPress={goBack} /></View>
+    <View style={{ alignSelf: 'flex-start', marginBottom: 17 }}><MiniButton c={c} label="< Back" onPress={goBack} /></View>
     <ScreenHeading c={c} eyebrow="PRACTICAL GUIDANCE" title={type === 'assistant' ? 'Safety questions' : 'Safety tips'}
       subtitle={type === 'assistant' ? 'Offline answers to common questions.' : 'Simple actions that make a difference.'} />
     {type === 'assistant' ? <>

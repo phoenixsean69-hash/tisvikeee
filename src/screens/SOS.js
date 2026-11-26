@@ -2,7 +2,7 @@ import React from 'react';
 import { View } from 'react-native';
 import { Label, Action, Card, ScreenHeading, SectionLabel, MiniButton } from '../components/UI';
 
-export default function SOS({ c, contacts, emergencyNumber, onCall, onSOS, onShare, onContacts, notice, busy, safety, appActive, motionAvailable, nativeAvailable, onTest }) {
+export default function SOS({ c, contacts, emergencyNumber, onCall, onSOS, onShare, onContacts, notice, busy, safety, appActive, motionAvailable, nativeAvailable, onTest, lockStatus }) {
   const first = contacts[0];
   return (
     <View>
@@ -14,23 +14,23 @@ export default function SOS({ c, contacts, emergencyNumber, onCall, onSOS, onSha
         <Label color={c.ink} size={25} weight="900">SOS</Label>
         <Label color={c.muted} size={13} style={{ textAlign: 'center', marginTop: 8, lineHeight: 19 }}>Sends to trusted contacts where Android permits. Never assume delivery.</Label>
       </View>
-      <Action c={c} tone="red" height={104} title="Send SOS to contacts"
-        hint="Confirm before sending a real SMS; opens composer if blocked" badge="!" disabled={busy}
+      <Action c={c} tone="red" height={104} title="Text + call for pickup"
+        hint="Send location SMS first, then call a trusted contact" badge="!" disabled={busy}
         onPress={onSOS} />
-      <Card c={c} bg={safety?.enabled && appActive && motionAvailable ? c.greenSoft : c.orangeSoft} style={{ marginBottom: 12 }}>
-        <Label color={c.ink} size={15} weight="900">{safety?.enabled && appActive && motionAvailable ? 'Shake & fall monitoring ON' : 'Automatic detection OFF'}</Label>
+      <Card c={c} bg={(safety?.testMotion || (safety?.enabled && nativeAvailable)) && appActive && motionAvailable ? c.greenSoft : c.orangeSoft} style={{ marginBottom: 12 }}>
+        <Label color={c.ink} size={15} weight="900">{safety?.testMotion && appActive && motionAvailable ? 'Motion test ON  -  no texts sent' : safety?.enabled && nativeAvailable && appActive && motionAvailable ? 'Automatic SOS monitoring ON' : 'Automatic detection OFF'}</Label>
         <Label color={c.muted} size={12} style={{ marginTop: 6, lineHeight: 19 }}>
-          {safety?.enabled ? 'Only while this app stays open and active. Possible false alarms and missed falls.' : 'Enable motion alerts in Profile after adding a contact. A Tisvike Android APK is required.'}
+          {safety?.testMotion ? 'Shake gently to hear your voice check. Test mode never sends texts or calls.' : safety?.enabled && nativeAvailable ? 'Voice check active while app is open. May miss falls or trigger falsely.' : 'Enable Motion test in Profile first. Automatic actions require the Android module.'}
         </Label>
-        <Label color={c.muted} size={12} style={{ marginTop: 4 }}>Direct Android actions: {nativeAvailable ? 'available (subject to permission)' : 'unavailable in Expo Go'}</Label>
+        <Label color={c.muted} size={12} style={{ marginTop: 4 }}>Direct SMS bridge: {nativeAvailable ? 'loaded (permissions still required)' : 'NOT LINKED in installed APK'}</Label>
       </Card>
-      <Action c={c} title="Test countdown (no SMS)" tone="outline" height={64} onPress={onTest} />
+      <Action c={c} title="Test voice check (no calls)" tone="outline" height={64} onPress={onTest} />
       <SectionLabel c={c} title="Other ways to get help" />
-      <Action c={c} tone="blue" title="Call trusted contact" height={74} badge="→" onPress={() => {
+      <Action c={c} tone="blue" title="Call trusted contact" height={74} badge=">" onPress={() => {
         if (!first) { notice('No emergency contact', 'Add a trusted contact under Profile.'); return; }
         onCall(first.phone);
       }} />
-      <Action c={c} tone="orange" title="Share my location" height={74} badge="→" disabled={busy} onPress={onShare} />
+      <Action c={c} tone="orange" title="Share my location" height={74} badge=">" disabled={busy} onPress={onShare} />
       {emergencyNumber ? (
         <Action c={c} tone="outline" title="Call emergency number" height={66} onPress={() => onCall(emergencyNumber)} />
       ) : (
@@ -57,7 +57,7 @@ export default function SOS({ c, contacts, emergencyNumber, onCall, onSOS, onSha
         )}
       </Card>
       <Label color={c.muted} size={12} style={{ marginTop: 16, lineHeight: 18, textAlign: 'center' }}>
-        If automatic alerts are enabled, a motion event starts a 15-second cancellation countdown before sending SMS requests. Carrier delivery is not verified. In immediate danger, call emergency services yourself.
+        Motion detection starts your recorded voice check for 15 seconds. If you do not cancel, Tisvike attempts the SMS and/or call actions you enabled. Delivery and answered calls are not verified.
       </Label>
     </View>
   );

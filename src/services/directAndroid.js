@@ -1,47 +1,77 @@
 import { Linking, PermissionsAndroid, Platform } from 'react-native';
 import { requireOptionalNativeModule } from 'expo-modules-core';
+import * as Location from 'expo-location';
 import { normalizePhone } from '../data/store';
 
-// Native module is built into Tisvike's own APK, never included in Expo Go.
-const NativeSafety = Platform.OS === 'android' ? requireOptionalNativeModule('TisvikeSafety') : null;
-export function nativeReady() { return !!NativeSafety && Platform.OS === 'android'; }
-
-export async function requestSafetyPermissions({ calls = false } = {}) {
-  if (!nativeReady()) return { granted: false, reason: 'Install a Tisvike development APK; Expo Go cannot send SMS directly.' };
-  const sms = await PermissionsAndroid.request(PermissionsAndroid.PERMISSIONS.SEND_SMS, {
-    title: 'Allow Tisvike to send emergency texts?',
-    message: 'When you explicitly enable automatic alerts, Tisvike may send texts to your saved contacts after a shake or possible fall and a cancellation countdown. Carrier SMS charges may apply.',
-    buttonPositive: 'Allow', buttonNegative: 'No',
-  });
-  if (sms !== PermissionsAndroid.RESULTS.GRANTED) {
-    return { granted: false, reason: 'Android did not grant SEND_SMS. Some installers and Android versions restrict direct SMS.' };
-  }
-  let callGranted = false;
-  if (calls) {
-    const phone = await PermissionsAndroid.request(PermissionsAndroid.PERMISSIONS.CALL_PHONE, {
-      title: 'Allow Tisvike to call a trusted contact?',
-      message: 'If you enable automatic calling, Tisvike will start a call to your first saved trusted contact after an activated safety alert.',
-      buttonPositive: 'Allow', buttonNegative: 'No',
-    });
-    callGranted = phone === PermissionsAndroid.RESULTS.GRANTED;
-  }
-  return { granted: true, callGranted };
+const native = Platform.OS === 'android' ? requireOptionalNativeModule('TisvikeSafety') : null;
+export const nativeReady = () => !!native;
+export function nativeDiagnostic() {
+  if (Platform.OS !== 'android') return 'Automatic native actions are Android-only.';
+  return native ? 'TisvikeSafety linked. Permission and lock-screen behavior still require device testing.'
+    : 'TisvikeSafety NOT LINKED. A newly built standalone Android APK is required.';
 }
-
-export async function sendDirectSms(phone, message) {
-  const to = normalizePhone(phone);
-  if (!to) throw new Error('A trusted contact needs a valid mobile number.');
-  if (!nativeReady()) throw new Error('Native SMS requires the Tisvike Android APK, not Expo Go.');
-  if (await PermissionsAndroid.check(PermissionsAndroid.PERMISSIONS.SEND_SMS) !== true)
-    throw new Error('Android has not granted direct SMS permission.');
-  return NativeSafety.sendDirectSms(to, message);
+export async function requestSafetyPermissions({sms=true,calls=false}={}) {
+  if (!nativeReady()) return {granted:false,smsGranted:false,callGranted:false,reason:'Native module missing'};
+  const smsResult = sms ? await PermissionsAndroid.request(PermissionsAndroid.PERMISSIONS.SEND_SMS, {
+    title:'Allow automatic SOS texts?',message:'Tisvike can send real paid SMS to saved contacts after your approved emergency action. False alarms are possible.',buttonPositive:'Allow',buttonNegative:'Deny',
+  }) : null;
+  const callResult = calls ? await PermissionsAndroid.request(PermissionsAndroid.PERMISSIONS.CALL_PHONE, {
+    title:'Allow calling saved contacts?',message:'After an unanswered check, Tisvike can attempt a phone call. Android may block a background call.',buttonPositive:'Allow',buttonNegative:'Deny',
+  }) : null;
+  const smsGranted = smsResult === PermissionsAndroid.RESULTS.GRANTED;
+  const callGranted = callResult === PermissionsAndroid.RESULTS.GRANTED;
+  const granted = (!sms||smsGranted)&&(!calls||callGranted);
+  return {granted,smsGranted,callGranted,reason:granted?'Granted':'Android denied or restricted one or more requested permissions.'};
 }
-
+export async function sendDirectSms(phone,message) {
+  const to=normalizePhone(phone);
+  if (!to) throw new Error('Valid trusted contact number required.');
+  if (!nativeReady()) throw new Error('Native module missing.');
+  if (!(await PermissionsAndroid.check(PermissionsAndroid.PERMISSIONS.SEND_SMS))) throw new Error('Direct SMS permission denied.');
+  return native.sendDirectSms(to,message);
+}
 export async function placeDirectCall(phone) {
-  const to = normalizePhone(phone); // Only trusted contact numbers, never emergency service shortcodes.
-  if (!to) throw new Error('Add a valid, trusted contact before calling.');
-  if (!nativeReady()) return Linking.openURL(`tel:${to}`);
-  if (await PermissionsAndroid.check(PermissionsAndroid.PERMISSIONS.CALL_PHONE) !== true)
-    throw new Error('Android has not granted automatic calling permission.');
-  return NativeSafety.callDirect(to);
+  const to=normalizePhone(phone);
+  if (!to) throw new Error('Valid trusted contact number required.');
+  if (!nativeReady()) throw new Error('Native module missing.');
+  if (!(await PermissionsAndroid.check(PermissionsAndroid.PERMISSIONS.CALL_PHONE))) throw new Error('Direct-call permission denied.');
+  return native.callDirect(to);
+}
+export async function speakStayPut() {
+  if (!nativeReady()) return false;
+  try { await native.speakStayPut(); return true; } catch (_) { return false; }
+}
+export async function startLockMonitoring(contacts, {shake=true,fall=true,shakeSensitivity='gentle'}={}, testOnly=false) {
+  if (!nativeReady()) throw new Error('Native safety module missing from this APK.');
+  const phoneNumbers=contacts.map(c=>normalizePhone(c.phone)).filter(Boolean);
+  if (!testOnly && !phoneNumbers.length) throw new Error('Save one consenting emergency contact first.');
+  if (!testOnly) {
+    const perms=await requestSafetyPermissions({sms:true,calls:true});
+    if (!perms.granted) throw new Error('Both direct SMS and call permissions are required for real lock-screen monitoring. You may need to allow them in Android Settings.');
+  }
+  const loc=await Location.requestForegroundPermissionsAsync();
+  if (loc.status!=='granted') throw new Error('Location permission is required for lock-screen monitoring.');
+  if (Platform.Version>=33) {
+    const notify=await PermissionsAndroid.request(PermissionsAndroid.PERMISSIONS.POST_NOTIFICATIONS, {
+      title:'Show safety checks on your lock screen?',message:'Allow Tisvike to show a persistent monitor notification and an I AM OK cancellation action.',buttonPositive:'Allow',buttonNegative:'Deny'
+    });
+    if (notify!==PermissionsAndroid.RESULTS.GRANTED) throw new Error('Allow notifications so you can cancel the alert while the screen is locked.');
+  }
+  return native.startLockMonitoring(phoneNumbers,!testOnly,!testOnly,shake,fall,shakeSensitivity,testOnly);
+}
+export async function stopLockMonitoring() {
+  if (!nativeReady()) throw new Error('Native module missing.');
+  return native.stopLockMonitoring();
+}
+export async function getLockMonitorStatus() {
+  if (!nativeReady() || !native.getLockMonitorStatus) return {active:false,lastEvent:'Native module missing'};
+  return native.getLockMonitorStatus();
+}
+export async function updateLockContacts(contacts) {
+  if (!nativeReady() || !native.updateLockContacts) return 0;
+  return native.updateLockContacts(contacts.map(c=>normalizePhone(c.phone)).filter(Boolean));
+}
+export async function openManualDialer(phone) {
+  const to=normalizePhone(phone);
+  if (to) await Linking.openURL(`tel:${to}`);
 }

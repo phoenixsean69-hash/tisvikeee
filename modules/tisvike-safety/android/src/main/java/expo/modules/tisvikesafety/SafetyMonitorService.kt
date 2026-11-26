@@ -1,0 +1,321 @@
+package expo.modules.tisvikesafety
+
+import android.Manifest
+import android.app.*
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.content.pm.ServiceInfo
+import android.hardware.Sensor
+import android.hardware.SensorEvent
+import android.hardware.SensorEventListener
+import android.hardware.SensorManager
+import android.location.Location
+import android.location.LocationListener
+import android.location.LocationManager
+import android.media.MediaPlayer
+import android.os.*
+import android.net.Uri
+import org.json.JSONArray
+import kotlin.math.abs
+import kotlin.math.sqrt
+
+/**
+ * User-armed, visible foreground monitor. Can continue across SCREEN_OFF, not force-stop/reboot.
+ * Uses a partial wake lock (battery cost), a persistent notification, and a cancel action.
+ * Shake/fall are heuristics. No detection or telecom delivery guarantee is implied.
+ */
+class SafetyMonitorService : Service(), SensorEventListener, LocationListener {
+  companion object {
+    const val PREFS = "tisvike_native_safety_v34"
+    const val ACTION_START = "expo.modules.tisvikesafety.START"
+    const val ACTION_CANCEL = "expo.modules.tisvikesafety.CANCEL"
+    const val ACTION_STOP = "expo.modules.tisvikesafety.STOP"
+    private const val MONITOR_ID = 8421
+    private const val ALERT_ID = 8422
+    private const val MONITOR_CHANNEL = "tisvike_active_monitor"
+    private const val ALERT_CHANNEL = "tisvike_safety_check"
+    private const val GRAVITY = 9.80665f
+  }
+  private val handler = Handler(Looper.getMainLooper())
+  private val prefs by lazy { getSharedPreferences(PREFS, Context.MODE_PRIVATE) }
+  private val notificationManager by lazy { getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager }
+  private val sensors by lazy { getSystemService(Context.SENSOR_SERVICE) as SensorManager }
+  private val locations by lazy { getSystemService(Context.LOCATION_SERVICE) as LocationManager }
+  private var wakeLock: PowerManager.WakeLock? = null
+  private var listening = false
+  private var pending = false
+  private var voice: MediaPlayer? = null
+  private var mostRecentLocation: Location? = null
+  private val gravity = FloatArray(3)
+  private val previous = FloatArray(3)
+  private var initialized = false
+  private var lastMagnitude = 1f
+  private var shakeCount = 0
+  private var axisOfShake = -1
+  private var signOfShake = 0
+  private var firstShakeAt = 0L
+  private var lastShakeAt = 0L
+  private var lastFiredAt = -60000L
+  private var fallPhase = 0
+  private var phaseAt = 0L
+  private var lowSince = 0L
+  private var stillSince = 0L
+  private var alarmReason = "Possible emergency"
+  private val heartbeat = object : Runnable {
+    override fun run() {
+      if (listening) {
+        prefs.edit().putLong("heartbeat", System.currentTimeMillis()).apply()
+        handler.postDelayed(this, 4000L)
+      }
+    }
+  }
+  private val timeout = Runnable { if (pending) sendThenCall() }
+
+  override fun onBind(intent: Intent?): IBinder? = null
+  override fun onCreate() {
+    super.onCreate()
+    if (Build.VERSION.SDK_INT >= 26) {
+      val monitor = NotificationChannel(MONITOR_CHANNEL, "Tisvike safety monitor", NotificationManager.IMPORTANCE_LOW)
+      monitor.description = "Visible while you choose to keep safety motion monitoring armed"
+      monitor.lockscreenVisibility = Notification.VISIBILITY_PUBLIC
+      val alert = NotificationChannel(ALERT_CHANNEL, "Tisvike safety checks", NotificationManager.IMPORTANCE_HIGH)
+      alert.description = "Shows the safety countdown and the I'm OK action on the lock screen"
+      alert.lockscreenVisibility = Notification.VISIBILITY_PUBLIC
+      notificationManager.createNotificationChannel(monitor)
+      notificationManager.createNotificationChannel(alert)
+    }
+  }
+  override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+    when (intent?.action) {
+      ACTION_STOP -> { stopSelf(); return START_NOT_STICKY }
+      ACTION_CANCEL -> {
+        cancelCheck()
+        if (!listening) stopSelf()
+        return START_NOT_STICKY
+      }
+      ACTION_START -> {
+        if (!prefs.getBoolean("armed", false)) { stopSelf(); return START_NOT_STICKY }
+        try {
+          if (Build.VERSION.SDK_INT >= 34) {
+            startForeground(MONITOR_ID, monitorNotification(), ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE or ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION)
+          } else startForeground(MONITOR_ID, monitorNotification())
+          beginListening()
+        } catch (e: Exception) {
+          prefs.edit().putString("lastEvent", "Monitoring could not start: ${e.javaClass.simpleName}: ${e.message}")
+            .putBoolean("armed", false).apply()
+          stopSelf()
+        }
+      }
+    }
+    return START_NOT_STICKY
+  }
+  private fun actionIntent(action: String, id: Int): PendingIntent = PendingIntent.getService(
+    this, id, Intent(this, SafetyMonitorService::class.java).setAction(action),
+    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+  )
+  private fun notificationBuilder(channel: String): Notification.Builder =
+    if (Build.VERSION.SDK_INT >= 26) Notification.Builder(this, channel) else Notification.Builder(this)
+  private fun monitorNotification(): Notification = notificationBuilder(MONITOR_CHANNEL)
+    .setSmallIcon(android.R.drawable.ic_dialog_info).setContentTitle(if (prefs.getBoolean("testOnly", false)) "Tisvike TEST monitoring ON" else "Tisvike safety monitoring ON")
+    .setContentText(if (prefs.getBoolean("testOnly", false)) "TEST ONLY: no messages or calls. Tap Stop to end." else "Screen-lock detection active. Tap Stop to end.")
+    .setVisibility(Notification.VISIBILITY_PUBLIC).setOngoing(true)
+    .addAction(Notification.Action.Builder(null, "Stop monitoring", actionIntent(ACTION_STOP, 11)).build())
+    .build()
+  private fun alertNotification(): Notification = notificationBuilder(ALERT_CHANNEL)
+    .setSmallIcon(android.R.drawable.ic_dialog_alert).setContentTitle("Tisvike: Are you OK?")
+    .setContentText(if (prefs.getBoolean("testOnly", false)) "$alarmReason TEST. No SMS or calls will be made." else "$alarmReason. Tap I AM OK within 15 seconds to cancel SMS and call.")
+    .setVisibility(Notification.VISIBILITY_PUBLIC).setCategory(Notification.CATEGORY_ALARM)
+    .setPriority(Notification.PRIORITY_HIGH)
+    .addAction(Notification.Action.Builder(null, "I AM OK - CANCEL", actionIntent(ACTION_CANCEL, 12)).build())
+    .setAutoCancel(false).build()
+  private fun beginListening() {
+    if (listening) return
+    listening = true
+    try {
+      val power = getSystemService(Context.POWER_SERVICE) as PowerManager
+      // Necessary on devices whose accelerometer events don't wake the app on screen off.
+      // Holding this while armed consumes extra battery and is explicitly disclosed in UI.
+      wakeLock = power.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "Tisvike:SafetyMotion").apply { acquire() }
+    } catch (_: Exception) { }
+    val acc = sensors.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)
+    if (acc == null || !sensors.registerListener(this, acc, SensorManager.SENSOR_DELAY_GAME)) {
+      prefs.edit().putString("lastEvent", "Accelerometer unavailable; monitoring stopped").apply()
+      stopSelf(); return
+    }
+    try {
+      if (checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED ||
+        checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED) {
+        listOf(LocationManager.NETWORK_PROVIDER, LocationManager.GPS_PROVIDER).forEach { provider ->
+          try { if (locations.isProviderEnabled(provider)) locations.requestLocationUpdates(provider, 15000L, 30f, this) }
+          catch (_: Exception) { }
+        }
+      }
+    } catch (_: Exception) { }
+    handler.removeCallbacks(heartbeat)
+    handler.post(heartbeat)
+    prefs.edit().putString("lastEvent", "Lock-screen monitor started; no emergency contacts alerted").apply()
+  }
+  override fun onLocationChanged(location: Location) { mostRecentLocation = location }
+  private fun bestLocation(): Location? {
+    val candidates = mutableListOf<Location>()
+    mostRecentLocation?.let { candidates.add(it) }
+    if (checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED ||
+      checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED) {
+      for (p in listOf(LocationManager.NETWORK_PROVIDER, LocationManager.GPS_PROVIDER)) {
+        try { locations.getLastKnownLocation(p)?.let { candidates.add(it) } } catch (_: Exception) { }
+      }
+    }
+    // Never treat an hours-old position as an exact current SOS pickup point.
+    return candidates.filter { val age = System.currentTimeMillis() - it.time; age >= 0L && age <= 600000L }.maxByOrNull { it.time }
+  }
+  private fun beginCheck(reason: String) {
+    if (pending || !prefs.getBoolean("armed", false)) return
+    pending = true
+    alarmReason = reason
+    prefs.edit().putBoolean("checking", true).putString("lastEvent", "$reason check: waiting 15 seconds").apply()
+    try { voice = MediaPlayer.create(this, R.raw.safety_confirm)?.apply { isLooping = true; start() } } catch (_: Exception) { }
+    try { (getSystemService(Context.VIBRATOR_SERVICE) as android.os.Vibrator).vibrate(600L) } catch (_: Exception) { }
+    notificationManager.notify(ALERT_ID, alertNotification())
+    handler.removeCallbacks(timeout)
+    handler.postDelayed(timeout, 15000L)
+  }
+  private fun cancelCheck() {
+    pending = false
+    handler.removeCallbacks(timeout)
+    stopVoice()
+    prefs.edit().putBoolean("checking", false).putString("lastEvent", "I AM OK pressed; emergency actions cancelled").apply()
+    notificationManager.cancel(ALERT_ID)
+  }
+  private fun stopVoice() {
+    try { voice?.stop() } catch (_: Exception) { }
+    try { voice?.release() } catch (_: Exception) { }
+    voice = null
+  }
+  private fun contactNumbers(): List<String> = try {
+    val arr = JSONArray(prefs.getString("numbers", "[]"))
+    (0 until arr.length()).mapNotNull { SafetyActions.sanitize(arr.getString(it)) }.distinct().take(10)
+  } catch (_: Exception) { emptyList() }
+  private fun sendThenCall() {
+    if (!pending) return
+    pending = false
+    prefs.edit().putBoolean("checking", false).apply()
+    handler.removeCallbacks(timeout)
+    stopVoice()
+    notificationManager.cancel(ALERT_ID)
+    if (prefs.getBoolean("testOnly", false)) {
+      prefs.edit().putString("lastEvent", "LOCK TEST complete: $alarmReason; no SMS or calls were made").apply()
+      notificationManager.notify(ALERT_ID, notificationBuilder(ALERT_CHANNEL)
+        .setSmallIcon(android.R.drawable.ic_dialog_info).setContentTitle("Lock-screen motion test finished")
+        .setContentText("No SMS or calls were made.").setAutoCancel(true).build())
+      return
+    }
+    val numbers = contactNumbers()
+    val loc = bestLocation()
+    val where = if (loc != null) {
+      val pair = String.format(java.util.Locale.US, "%.6f, %.6f", loc.latitude, loc.longitude)
+      "Please come pick me up, I'm at $pair. https://www.google.com/maps/search/?api=1&query=${loc.latitude},${loc.longitude} - Tisvike SOS"
+    } else "Please come pick me up, I'm at an unknown location (GPS unavailable). Please call me now. - Tisvike SOS"
+    val problems = mutableListOf<String>()
+    var queued = 0
+    // Dispatch sequence is intentional: SMS FIRST to each consenting contact, then CALL.
+    if (prefs.getBoolean("sms", false)) for (number in numbers) {
+      try { SafetyActions.sendSms(this, number, where); queued++ }
+      catch (e: Exception) { problems.add("SMS: ${e.message}") }
+    }
+    var calling = "not requested"
+    if (prefs.getBoolean("calls", false)) {
+      calling = "blocked or failed"
+      for (number in numbers) {
+        try { SafetyActions.placeCall(this, number); calling = "call requested"; break }
+        catch (e: Exception) { problems.add("Call: ${e.message}") }
+      }
+    }
+    val status = "SMS requests: $queued; $calling. ${problems.joinToString("; ")}".take(250)
+    prefs.edit().putString("lastEvent", status).apply()
+    val update = notificationBuilder(ALERT_CHANNEL)
+      .setSmallIcon(android.R.drawable.ic_dialog_info)
+      .setContentTitle("Tisvike SOS actions attempted")
+      .setContentText("SMS requests: $queued; call: $calling. Check recipient phones.")
+      .setStyle(Notification.BigTextStyle().bigText(status))
+      .setVisibility(Notification.VISIBILITY_PUBLIC).setAutoCancel(true).build()
+    notificationManager.notify(ALERT_ID, update)
+  }
+  override fun onSensorChanged(event: SensorEvent) {
+    if (!listening || pending || event.sensor.type != Sensor.TYPE_ACCELEROMETER) return
+    val at = SystemClock.uptimeMillis()
+    if (at - lastFiredAt < 30000L) return
+    val values = FloatArray(3) { event.values[it] / GRAVITY }
+    val g = sqrt(values.sumOf { (it * it).toDouble() }).toFloat()
+    val magnitudeJerk = abs(g - lastMagnitude)
+    lastMagnitude = g
+    if (!initialized) {
+      for (i in 0..2) { gravity[i] = values[i]; previous[i] = values[i] }
+      initialized = true
+    }
+    val displacement = FloatArray(3)
+    var jerk2 = 0f
+    for (i in 0..2) {
+      gravity[i] += 0.12f * (values[i] - gravity[i])
+      displacement[i] = values[i] - gravity[i]
+      val d = values[i] - previous[i]
+      jerk2 += d * d
+      previous[i] = values[i]
+    }
+    val jerk = sqrt(jerk2)
+    if (prefs.getBoolean("shake", true)) {
+      if (firstShakeAt > 0 && at - firstShakeAt > 4000L) resetShake()
+      var axis = 0
+      for (i in 1..2) if (abs(displacement[i]) > abs(displacement[axis])) axis = i
+      val gentle = prefs.getBoolean("gentle", true)
+      val sign = if (displacement[axis] > 0) 1 else -1
+      if ((lastShakeAt == 0L || at - lastShakeAt >= 245L) &&
+        abs(displacement[axis]) >= (if (gentle) .30f else .62f) &&
+        jerk >= (if (gentle) .12f else .23f)) {
+        if (shakeCount == 0) {
+          shakeCount = 1; axisOfShake = axis; signOfShake = sign; firstShakeAt = at; lastShakeAt = at
+        } else if (axis == axisOfShake && sign != signOfShake) {
+          shakeCount++; signOfShake = sign; lastShakeAt = at
+        }
+        if (shakeCount >= 3) {
+          lastFiredAt = at; resetShake(); resetFall(); beginCheck("Triple shake"); return
+        }
+      }
+    }
+    if (prefs.getBoolean("fall", true)) {
+      if (fallPhase == 0) {
+        if (g < .4f) {
+          if (lowSince == 0L) lowSince = at
+          if (at - lowSince >= 120L) { fallPhase = 1; phaseAt = at }
+        } else lowSince = 0
+      } else if (fallPhase == 1) {
+        if (at - phaseAt > 1600L) resetFall()
+        else if (g > 2.7f) { fallPhase = 2; phaseAt = at; stillSince = 0 }
+      } else if (fallPhase == 2) {
+        if (at - phaseAt > 7000L) resetFall()
+        else if (g >= .83f && g <= 1.18f && magnitudeJerk < .16f) {
+          if (stillSince == 0L) stillSince = at
+          if (at - stillSince >= 3000L) {
+            lastFiredAt = at; resetShake(); resetFall(); beginCheck("Possible fall"); return
+          }
+        } else stillSince = 0
+      }
+    }
+  }
+  private fun resetShake() { shakeCount = 0; axisOfShake = -1; signOfShake = 0; firstShakeAt = 0; lastShakeAt = 0 }
+  private fun resetFall() { fallPhase = 0; phaseAt = 0; lowSince = 0; stillSince = 0 }
+  override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) {}
+  override fun onDestroy() {
+    listening = false
+    handler.removeCallbacks(heartbeat)
+    handler.removeCallbacks(timeout)
+    sensors.unregisterListener(this)
+    try { locations.removeUpdates(this) } catch (_: Exception) { }
+    if (wakeLock?.isHeld == true) wakeLock?.release()
+    wakeLock = null
+    stopVoice()
+    notificationManager.cancel(ALERT_ID)
+    prefs.edit().putBoolean("armed", false).putBoolean("checking", false).putLong("heartbeat", 0L).apply()
+    super.onDestroy()
+  }
+}

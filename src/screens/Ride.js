@@ -1,101 +1,62 @@
 import React, { useEffect, useState } from 'react';
 import { View, Pressable } from 'react-native';
-import { Label, ScreenHeading, Action, Card, SectionLabel, Choice, Field, MiniButton } from '../components/UI';
+import { Label, ScreenHeading, Action, Card, SectionLabel, MiniButton } from '../components/UI';
 
-function Pair({ c, label, value }) {
-  return <View style={{ flexDirection: 'row', justifyContent: 'space-between', paddingVertical: 9, gap: 14 }}>
-    <Label color={c.muted} size={13}>{label}</Label>
-    <Label color={c.ink} weight="800" size={15} style={{ flex: 1, textAlign: 'right' }}>{value}</Label>
-  </View>;
+function BigChoice({ c, active, title, subtitle, mark, onPress, tone = 'blue' }) {
+  const color = tone === 'orange' ? c.orange : c.blue;
+  return <Pressable accessibilityRole="button" accessibilityState={{ selected: active }} onPress={onPress}
+    style={({pressed})=>({ flexDirection:'row',alignItems:'center',gap:16,backgroundColor:active?color:c.white,
+      borderColor:color,borderWidth:active?3:2,borderRadius:19,minHeight:83,padding:15,marginBottom:11,opacity:pressed?.8:1 })}>
+    <View style={{width:49,height:49,borderRadius:15,backgroundColor:active?'#FFFFFF33':tone==='orange'?c.orangeSoft:c.blueSoft,alignItems:'center',justifyContent:'center'}}>
+      <Label color={active?c.white:color} size={22} weight="900">{mark}</Label>
+    </View>
+    <View style={{flex:1}}><Label color={active?c.white:c.ink} weight="900" size={20}>{title}</Label>
+      {subtitle?<Label color={active?c.white:c.muted} size={12} style={{marginTop:4}}>{subtitle}</Label>:null}</View>
+    <Label color={active?c.white:color} size={24} weight="900">{active?'OK':'-'}</Label>
+  </Pressable>;
 }
 
-export default function Ride({ c, trip, homeAddress, drivers, rideType, setRideType, onStart, onEnd,
-  onCall, onSms, onFind, onDirections, onCheckLocation, location, onShare, onSafe, onSOS,
-  onProfile, notice }) {
-  const [destination, setDestination] = useState(homeAddress || '');
+export default function Ride({ c, trip, places, drivers, onRequest, onEnd, onCall, onDirections,
+  onShare, onSafe, onSOS, onProfile, notice, onFind }) {
+  const [placeId, setPlaceId] = useState('');
   const [driverId, setDriverId] = useState('');
-  useEffect(() => { if (homeAddress && !destination) setDestination(homeAddress); }, [homeAddress]);
-  useEffect(() => { if (drivers.length && !drivers.find(x => x.id === driverId)) setDriverId(drivers[0].id); }, [drivers, driverId]);
-  const driver = drivers.find(x => x.id === driverId);
-
-  if (trip) return (
-    <View>
-      <ScreenHeading c={c} eyebrow="JOURNEY LOG" title="Journey in progress" subtitle="Check in or ask for help at any time." />
-      <Card c={c} bg={c.blueSoft} style={{ marginBottom: 15 }}>
-        <Label color={c.muted} weight="800" size={12}>GOING TO</Label>
-        <Label color={c.ink} weight="900" size={26} style={{ marginTop: 8 }}>{trip.destination}</Label>
-        <Label color={c.muted} size={13} style={{ marginTop: 11 }}>Started {new Date(trip.startedAt).toLocaleString()}</Label>
-        {trip.driverName ? <Label color={c.ink} size={14} style={{ marginTop: 8 }}>Driver you selected: {trip.driverName}</Label> : null}
-      </Card>
-      <Action c={c} title="I'm safe" hint="Save check-in; open SMS to notify" tone="blue" height={88} badge="✓" onPress={onSafe} />
-      <Action c={c} title="Need help" hint="Open emergency options" tone="red" height={88} badge="!" onPress={onSOS} />
-      <Action c={c} title="Share my location" hint="One-time GPS snapshot, not live" tone="orange" onPress={onShare} />
-      <Action c={c} title="Open directions" tone="outline" height={60} onPress={() => onDirections(trip.destination)} />
-      <View style={{ alignItems: 'center', marginTop: 12 }}><MiniButton c={c} label="End journey" onPress={onEnd} /></View>
-      <Label color={c.muted} size={12} style={{ textAlign: 'center', marginTop: 20, lineHeight: 18 }}>
-        This is a local journey record. No driver location or background tracking is available.
-      </Label>
-    </View>
-  );
-
-  return (
-    <View>
-      <ScreenHeading eyebrow="GET HOME SAFELY" title="Plan your way home" subtitle="Use a sober driver or arrange a ride." c={c} />
-      <SectionLabel c={c} title="Where are you going?" />
-      <Field c={c} label="Destination" value={destination} onChangeText={setDestination} placeholder="Home address or destination" />
-      {!destination && !homeAddress ? <Label color={c.muted} size={12} style={{ marginBottom: 10 }}>Save your home address in Profile for faster use.</Label> : null}
-      <Card c={c} style={{ marginBottom: 10 }}>
-        <Pair c={c} label="Pickup" value={location ? 'Location available now' : 'Not checked'} />
-        <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap', marginTop: 6 }}>
-          <MiniButton c={c} label="Use my location" onPress={onCheckLocation} />
-          <MiniButton c={c} label="Open route" onPress={() => onDirections(destination)} />
-        </View>
-      </Card>
-      <SectionLabel c={c} title="How will you get there?" />
-      <Choice c={c} title="Trusted driver" description="Someone you know and contact yourself" tone="orange"
-        selected={rideType === 'trusted'} onPress={() => setRideType('trusted')} />
-      <Choice c={c} title="Find transport" description="Browse nearby services in Maps" selected={rideType === 'other'}
-        onPress={() => setRideType('other')} />
-
-      {rideType === 'trusted' ? (
-        <View>
-          <SectionLabel c={c} title="Who can drive?" />
-          {!drivers.length ? (
-            <Card c={c}>
-              <Label color={c.ink} size={17} weight="800">No trusted driver saved</Label>
-              <Label color={c.muted} size={13} style={{ marginTop: 8 }}>Add someone you know in Profile. Tisvike does not verify sobriety or identity.</Label>
-              <View style={{ marginTop: 15 }}><Action c={c} tone="blue" title="Add driver" height={61} style={{ marginBottom: 0 }} onPress={onProfile} /></View>
-            </Card>
-          ) : (
-            <View>
-              {drivers.map(x => <Choice key={x.id} c={c} title={x.name} description={x.phone}
-                tone="orange" selected={x.id === driverId} onPress={() => setDriverId(x.id)} />)}
-              <Action c={c} tone="blue" title={`Call ${driver?.name || 'driver'}`} height={70}
-                onPress={() => onCall(driver?.phone)} />
-              <Action c={c} tone="outline" title="Text a ride request" height={61} onPress={() => {
-                if (!destination.trim()) { notice('Destination missing', 'Enter where you need to go first.'); return; }
-                if (!driver) { notice('Choose a driver', 'Select a trusted driver first.'); return; }
-                onSms([driver.phone], `Hi ${driver.name}, could you please give me a sober ride to ${destination.trim()}? Please confirm directly. - Tisvike`);
-              }} />
-            </View>
-          )}
-        </View>
-      ) : (
-        <View style={{ marginTop: 13 }}>
-          <Action c={c} tone="blue" title="Find nearby transport" height={76} onPress={onFind} />
-          <Label color={c.muted} size={12}>Opens Maps. Tisvike does not reserve or guarantee a ride.</Label>
-        </View>
-      )}
-      <SectionLabel c={c} title="Once you're on your way" />
-      <Action c={c} title="Start my journey" hint="Only after you have arranged transport" tone="orange" height={86}
-        onPress={() => {
-          if (destination.trim().length < 3) { notice('Enter destination', 'Add a destination of at least 3 characters.'); return; }
-          if (rideType === 'trusted' && !driver) { notice('Choose a driver', 'Add and select a trusted driver first.'); return; }
-          onStart({ destination: destination.trim(), driver: rideType === 'trusted' ? driver : null });
-        }} />
-      <Label color={c.muted} size={12} style={{ marginTop: 8, lineHeight: 19 }}>
-        Starting a journey does not book a driver or send any messages.
-      </Label>
-    </View>
-  );
+  const [transport, setTransport] = useState('trusted');
+  const [sending, setSending] = useState(false);
+  useEffect(() => { if (places.length && !places.find(p=>p.id===placeId)) setPlaceId(places[0].id); }, [places,placeId]);
+  useEffect(() => { if (drivers.length && !drivers.find(d=>d.id===driverId)) setDriverId(drivers[0].id); }, [drivers,driverId]);
+  const place = places.find(p=>p.id===placeId);
+  const driver = drivers.find(d=>d.id===driverId);
+  if (trip) return <View>
+    <ScreenHeading c={c} eyebrow="YOUR JOURNEY" title="Going to" subtitle="Stay in a safe, well-lit place while waiting." />
+    <Card c={c} bg={c.blueSoft} style={{marginBottom:16}}>
+      <Label color={c.ink} weight="900" size={30}>{trip.destination}</Label>
+      {trip.driverName?<Label color={c.muted} size={15} style={{marginTop:10}}>Driver asked: {trip.driverName}</Label>:null}
+      <Label color={c.red} weight="800" size={13} style={{marginTop:10}}>Driver has NOT been confirmed by Tisvike.</Label>
+    </Card>
+    <Action c={c} tone="blue" title="I'm safe" height={89} onPress={onSafe} />
+    <Action c={c} tone="red" title="Need help" height={89} onPress={onSOS} />
+    <Action c={c} tone="orange" title="Share my location" height={68} onPress={onShare} />
+    {trip.destLat!=null?<Action c={c} tone="outline" title="Open route to destination" height={59} onPress={()=>onDirections({lat:trip.destLat,lon:trip.destLon})}/>:null}
+    <View style={{alignItems:'center',marginTop:14}}><MiniButton c={c} label="End journey" onPress={onEnd}/></View>
+  </View>;
+  return <View>
+    <ScreenHeading c={c} eyebrow="GET HOME SAFELY" title="Where do you wanna go?" subtitle="Just tap. No typing needed." />
+    <SectionLabel c={c} title="Choose your destination" />
+    {places.length ? places.map((p,idx)=><BigChoice key={p.id} c={c} active={place?.id===p.id} title={p.label} mark={`${idx+1}`} subtitle="Saved location" onPress={()=>setPlaceId(p.id)} />)
+    : <Card c={c} bg={c.orangeSoft}><Label color={c.ink} size={17} weight="800">No saved places yet</Label>
+      <Label color={c.muted} size={13} style={{marginTop:7}}>Before going out, pin Home and your other safe destinations in Profile.</Label>
+      <View style={{marginTop:15}}><Action c={c} title="Set up places" tone="blue" onPress={onProfile}/></View></Card>}
+    <SectionLabel c={c} title="Who do you want to drive you?" />
+    {drivers.length ? <>
+      {drivers.map((d,i)=><BigChoice key={d.id} c={c} tone="orange" title={d.name} subtitle="Saved trusted driver" mark={d.name.trim().charAt(0).toUpperCase()} active={transport==='trusted'&&driverId===d.id} onPress={()=>{setTransport('trusted');setDriverId(d.id);}} />)}
+    </> : <Card c={c} bg={c.orangeSoft}><Label color={c.ink} size={15}>No saved driver. Add one in Profile before going out.</Label></Card>}
+    <BigChoice c={c} title="Find a taxi instead" subtitle="Open available transport in Maps" mark="T" tone="blue" active={transport==='other'} onPress={()=>setTransport('other')}/>
+    {transport==='trusted' ? <Action c={c} tone="blue" title={sending?'Preparing pickup...':`Ask ${driver?.name||'driver'} to pick me up`}
+      height={92} disabled={sending||!place||!driver} onPress={async()=>{setSending(true);try{await onRequest({place,driver});}finally{setSending(false);}}} />
+    : <Action c={c} tone="blue" title="Find transport on Maps" height={83} onPress={onFind}/>}
+    {driver&&transport==='trusted'?<Action c={c} tone="outline" title={`Call ${driver.name}`} height={59} onPress={()=>onCall(driver.phone)} />:null}
+    <Label color={c.muted} size={12} style={{textAlign:'center',lineHeight:19,marginTop:8}}>
+      Saved drivers must confirm they are available and sober. Tisvike is not a dispatch service.
+    </Label>
+  </View>;
 }

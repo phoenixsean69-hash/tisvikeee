@@ -3,7 +3,7 @@
     "name": "Tisvike",
     "slug": "tisvike",
     "scheme": "tisvike",
-    "version": "3.0.0",
+    "version": "3.4.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",
@@ -19,8 +19,14 @@
         "ACCESS_FINE_LOCATION",
         "SEND_SMS",
         "CALL_PHONE",
-        "VIBRATE"
-      ]
+        "VIBRATE",
+        "FOREGROUND_SERVICE",
+        "FOREGROUND_SERVICE_SPECIAL_USE",
+        "FOREGROUND_SERVICE_LOCATION",
+        "WAKE_LOCK",
+        "POST_NOTIFICATIONS"
+      ],
+      "versionCode": 34
     },
     "ios": {
       "supportsTablet": true,
@@ -29,10 +35,10 @@
       }
     },
     "extra": {
-      "mode": "foreground-safety-prototype",
-      "automaticDispatch": false,
-      "automaticSOS": true,
-      "backgroundTracking": false
+      "mode": "lock-screen-safety-beta",
+      "automaticSOS": "opt-in",
+      "foregroundService": "manual-start",
+      "backgroundTracking": "only while foreground service survives"
     }
   }
 }

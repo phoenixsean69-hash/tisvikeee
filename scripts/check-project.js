@@ -7,19 +7,23 @@ const files = [
   'index.js', 'App.js', 'app.json', 'package.json', 'babel.config.js',
   'src/theme.js', 'src/components/UI.js', 'src/data/store.js', 'src/services/device.js',
   'src/screens/Home.js', 'src/screens/Ride.js', 'src/screens/SOS.js',
-  'src/screens/Profile.js', 'src/screens/Feature.js',
+  'src/screens/Profile.js', 'src/screens/Feature.js', 'src/screens/PlacePicker.js',
   'src/services/autoSafety.js', 'src/services/directAndroid.js', 'src/services/motionDetector.js',
   'modules/tisvike-safety/android/build.gradle',
   'modules/tisvike-safety/android/src/main/java/expo/modules/tisvikesafety/TisvikeSafetyModule.kt',
-  'modules/tisvike-safety/expo-module.config.json', 'eas.json',
-  'assets/icon.png', 'assets/adaptive-icon.png', 'Start-Tisvike.ps1', 'Start-Tisvike.bat',
+  'modules/tisvike-safety/android/src/main/java/expo/modules/tisvikesafety/SafetyMonitorService.kt',
+  'modules/tisvike-safety/android/src/main/java/expo/modules/tisvikesafety/SafetyActions.kt',
+  'modules/tisvike-safety/android/src/main/AndroidManifest.xml',
+  'modules/tisvike-safety/android/src/main/res/raw/safety_confirm.mp3',
+  'modules/tisvike-safety/expo-module.config.json', 'modules/tisvike-safety/android/consumer-rules.pro', 'scripts/check-native-link.js', 'scripts/test-emergency.js', 'scripts/test-encoding.js', 'eas.json',
+  'assets/icon.png', 'assets/adaptive-icon.png', 'assets/safety-confirm.mp3', 'Start-Tisvike.ps1', 'Start-Tisvike.bat',
 ];
 for (const file of files) assert(fs.existsSync(path.join(root, file)), `Missing: ${file}`);
 const pkg = require(path.join(root, 'package.json'));
 const cfg = require(path.join(root, 'app.json'));
 assert(/^~?\^?58\./.test(pkg.dependencies.expo), 'Requires Expo SDK 58');
-assert.equal(cfg.expo.extra.mode, 'foreground-safety-prototype');
-for (const dep of ['babel-preset-expo', 'expo-location', 'expo-sms', 'expo-sensors', 'expo-modules-core', 'expo-dev-client', '@react-native-async-storage/async-storage']) {
+assert.equal(cfg.expo.extra.mode, 'lock-screen-safety-beta');
+for (const dep of ['babel-preset-expo', 'expo-location', 'expo-sms', 'expo-sensors', 'expo-modules-core', 'expo-dev-client', 'expo-audio', 'react-native-webview', '@react-native-async-storage/async-storage']) {
   assert(pkg.dependencies[dep] || pkg.devDependencies[dep], `Missing dependency: ${dep}`);
 }
 const srcFiles = files.filter(f => f.endsWith('.js'));
@@ -35,4 +39,8 @@ for (const file of srcFiles) {
 }
 assert(!fs.readFileSync(path.join(root, 'src/screens/Ride.js'), 'utf8').includes('5 min (sample)'));
 assert(!fs.readFileSync(path.join(root, 'src/screens/SOS.js'), 'utf8').includes('SOS preview complete'));
+assert(fs.readFileSync(path.join(root, 'App.js'), 'utf8').includes('model.safety.testMotion'), 'Missing sensor test mode: motion must work even without SMS bridge');
+assert(fs.readFileSync(path.join(root, 'src/screens/SOS.js'), 'utf8').includes('NOT LINKED in installed APK'), 'Outdated Expo Go error message');
+for (const permission of ['FOREGROUND_SERVICE', 'FOREGROUND_SERVICE_SPECIAL_USE', 'FOREGROUND_SERVICE_LOCATION','WAKE_LOCK'])
+  assert(cfg.expo.android.permissions.includes(permission), `Missing ${permission}`);
 console.log(`PASS: ${files.length} required source/assets, SDK 58 configuration, Android permissions, native module and local imports`);

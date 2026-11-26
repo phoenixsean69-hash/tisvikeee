@@ -27,6 +27,18 @@ assert.equal(clean.contacts[0].phone, '+263771234567');
 assert.equal(clean.emergencyNumber, '112');
 assert.equal(clean.trip.destination, 'Home');
 assert.equal(clean.contacts[0].kind, 'contact');
+assert.equal(clean.safety.shakeSensitivity, 'gentle');
+assert.equal(clean.safety.automaticSms, true);
+assert.equal(clean.safety.enabled, false, 'Old monitoring must be disabled after safety update');
+const old = store.cleanData({ safety: { enabled: true, automaticCall: true } });
+assert.equal(old.safety.enabled, false, 'No silent carryover of previous auto dispatch consent');
+const fresh = store.cleanData({ safety: { enabled: true, consentedV32: true } });
+assert.equal(fresh.safety.enabled, true);
+const prefs = store.cleanData({ safety: { shakeSensitivity: 'standard', automaticSms: false, automaticCall: true } });
+assert.equal(prefs.safety.shakeSensitivity, 'standard');
+assert.equal(prefs.safety.automaticSms, false);
+assert.equal(prefs.safety.automaticCall, true);
+
 
 const device = getPure('src/services/device.js', {
   Location: {}, SMS: {}, Linking: {}, Share: {},
