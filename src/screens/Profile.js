@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { View, Pressable, Alert } from 'react-native';
-import { Label, Action, Card, ScreenHeading, SectionLabel, Field, MiniButton, SettingSwitch } from '../components/UI';
+import { Label, Action, Card, ScreenHeading, SectionLabel, Field, MiniButton, SettingSwitch, ToolRow } from '../components/UI';
 import { normalizePhone, normalizeDialNumber } from '../data/store';
 import PlacePicker from './PlacePicker';
 
@@ -53,7 +53,9 @@ export default function Profile({ c, model, patch, onFeature, notice, onCall, on
   }
   return (
     <View>
-      <ScreenHeading c={c} eyebrow="PERSONAL SAFETY" title="People & settings" subtitle="Set these up before you go out." />
+      <ScreenHeading c={c} eyebrow="PERSONAL SAFETY" title="Privacy & Trust" subtitle="Manage your people, destinations and safety settings." />
+      <ToolRow c={c} icon="grid" title="All safety tools" description="Motion, SMS, navigation and reminders" onPress={()=>onFeature('tools')}/>
+      <ToolRow c={c} icon="shield" title="Privacy & limitations" description="What the app can and cannot do" onPress={()=>onFeature('privacy')}/>
       <SectionLabel c={c} title="Emergency contacts" right={`${emergencyContacts.length} saved`} />
       {!emergencyContacts.length && <Card c={c}><Label color={c.muted} size={14}>Add a person you trust. The SOS message will be addressed to these contacts.</Label></Card>}
       {emergencyContacts.map(item => <Person key={item.id} item={item} c={c} onDelete={deleteContact} onCall={onCall} />)}
@@ -138,17 +140,9 @@ export default function Profile({ c, model, patch, onFeature, notice, onCall, on
       )) : <Label color={c.muted} size={13}>No safety requests logged yet.</Label>}
       <SectionLabel c={c} title="Appearance" />
       <Card c={c}>
-        <View style={{ flexDirection: 'row', gap: 9, marginBottom: 13 }}>
-          <Pressable onPress={() => patch({ accent: 'blue' })} accessibilityRole="radio" accessibilityState={{ checked: model.accent === 'blue' }}
-            style={{ flex: 1, backgroundColor: c.blueSoft, borderColor: model.accent === 'blue' ? c.blue : c.border, borderWidth: 2, borderRadius: 12, padding: 15 }}>
-            <Label color={c.blue} weight="900">{model.accent === 'blue' ? 'OK  ' : ''}Blue</Label>
-          </Pressable>
-          <Pressable onPress={() => patch({ accent: 'orange' })} accessibilityRole="radio" accessibilityState={{ checked: model.accent === 'orange' }}
-            style={{ flex: 1, backgroundColor: c.orangeSoft, borderColor: model.accent === 'orange' ? c.orange : c.border, borderWidth: 2, borderRadius: 12, padding: 15 }}>
-            <Label color={c.orange} weight="900">{model.accent === 'orange' ? 'OK  ' : ''}Orange</Label>
-          </Pressable>
-        </View>
-        <SettingSwitch c={c} title="Higher contrast" description="Dark borders, clearer text" value={model.contrast} onValueChange={value => patch({ contrast: value })} />
+        <Label color={c.ink} size={15} weight="800">Dark navy / orange</Label>
+        <Label color={c.muted} size={12} style={{marginTop:6,lineHeight:18}}>Tisvike dark theme. Enable higher contrast for stronger borders and clearer secondary text.</Label>
+        <SettingSwitch c={c} title="Higher contrast" description="Stronger borders, clearer text" value={model.contrast} onValueChange={value => patch({ contrast: value })} />
       </Card>
       <SectionLabel c={c} title="Guidance" />
       <Action c={c} title="Quick safety advice" tone="outline" onPress={() => onFeature('facts')} height={62} />

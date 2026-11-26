@@ -11,6 +11,7 @@ export const EMPTY_DATA = {
   contacts: [], places: [], homeAddress: '', emergencyNumber: '',
   accent: 'blue', contrast: false, trip: null, checkIns: [],
   safety: baseSafety, safetyEvents: [],
+  timer: { duration: 1800, remaining: 1800, endAt: 0 },
 };
 
 export const normalizePhone = raw => {
@@ -38,10 +39,15 @@ export function cleanData(input) {
   const safety = data.safety || {};
   const places = Array.isArray(data.places) ? data.places.map(cleanPlace).filter(Boolean).slice(0, 8) : [];
   const trip = data.trip;
+  const rawTimer = data.timer || {};
+  const duration = Number.isInteger(rawTimer.duration) && rawTimer.duration >= 60 && rawTimer.duration <= 14400 ? rawTimer.duration : 1800;
+  const remaining = Number.isInteger(rawTimer.remaining) ? Math.max(0, Math.min(duration, rawTimer.remaining)) : duration;
+  const endAt = Number.isFinite(rawTimer.endAt) && rawTimer.endAt > 0 ? rawTimer.endAt : 0;
   return {
     contacts: Array.isArray(data.contacts) ? data.contacts.filter(c => c && typeof c.name === 'string' && normalizePhone(c.phone) && ['contact', 'driver'].includes(c.kind))
       .slice(0, 12).map(c => ({ id: String(c.id), name: c.name.trim().slice(0, 60), phone: normalizePhone(c.phone), kind: c.kind })) : [],
     places,
+    timer: { duration, remaining, endAt },
     homeAddress: validAddress(data.homeAddress) ? data.homeAddress.trim() : '',
     emergencyNumber: normalizeDialNumber(data.emergencyNumber) || '',
     accent: data.accent === 'orange' ? 'orange' : 'blue', contrast: data.contrast === true,

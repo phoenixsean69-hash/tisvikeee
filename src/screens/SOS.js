@@ -1,64 +1,12 @@
 import React from 'react';
 import { View } from 'react-native';
-import { Label, Action, Card, ScreenHeading, SectionLabel, MiniButton } from '../components/UI';
-
-export default function SOS({ c, contacts, emergencyNumber, onCall, onSOS, onShare, onContacts, notice, busy, safety, appActive, motionAvailable, nativeAvailable, onTest, lockStatus }) {
-  const first = contacts[0];
-  return (
-    <View>
-      <ScreenHeading eyebrow="SAFETY ACTIONS" title="Need help?" subtitle="Choose one clear next step." c={c} />
-      <View style={{ backgroundColor: c.redSoft, borderWidth: 1, borderColor: '#F4BBC3', padding: 23, borderRadius: 21, marginBottom: 18, alignItems: 'center' }}>
-        <View style={{ width: 64, height: 64, borderRadius: 20, backgroundColor: c.red, alignItems: 'center', justifyContent: 'center', marginBottom: 11 }}>
-          <Label color={c.white} size={31} weight="900">!</Label>
-        </View>
-        <Label color={c.ink} size={25} weight="900">SOS</Label>
-        <Label color={c.muted} size={13} style={{ textAlign: 'center', marginTop: 8, lineHeight: 19 }}>Sends to trusted contacts where Android permits. Never assume delivery.</Label>
-      </View>
-      <Action c={c} tone="red" height={104} title="Text + call for pickup"
-        hint="Send location SMS first, then call a trusted contact" badge="!" disabled={busy}
-        onPress={onSOS} />
-      <Card c={c} bg={(safety?.testMotion || (safety?.enabled && nativeAvailable)) && appActive && motionAvailable ? c.greenSoft : c.orangeSoft} style={{ marginBottom: 12 }}>
-        <Label color={c.ink} size={15} weight="900">{safety?.testMotion && appActive && motionAvailable ? 'Motion test ON  -  no texts sent' : safety?.enabled && nativeAvailable && appActive && motionAvailable ? 'Automatic SOS monitoring ON' : 'Automatic detection OFF'}</Label>
-        <Label color={c.muted} size={12} style={{ marginTop: 6, lineHeight: 19 }}>
-          {safety?.testMotion ? 'Shake gently to hear your voice check. Test mode never sends texts or calls.' : safety?.enabled && nativeAvailable ? 'Voice check active while app is open. May miss falls or trigger falsely.' : 'Enable Motion test in Profile first. Automatic actions require the Android module.'}
-        </Label>
-        <Label color={c.muted} size={12} style={{ marginTop: 4 }}>Direct SMS bridge: {nativeAvailable ? 'loaded (permissions still required)' : 'NOT LINKED in installed APK'}</Label>
-      </Card>
-      <Action c={c} title="Test voice check (no calls)" tone="outline" height={64} onPress={onTest} />
-      <SectionLabel c={c} title="Other ways to get help" />
-      <Action c={c} tone="blue" title="Call trusted contact" height={74} badge=">" onPress={() => {
-        if (!first) { notice('No emergency contact', 'Add a trusted contact under Profile.'); return; }
-        onCall(first.phone);
-      }} />
-      <Action c={c} tone="orange" title="Share my location" height={74} badge=">" disabled={busy} onPress={onShare} />
-      {emergencyNumber ? (
-        <Action c={c} tone="outline" title="Call emergency number" height={66} onPress={() => onCall(emergencyNumber)} />
-      ) : (
-        <Card c={c} bg={c.orangeSoft} style={{ marginTop: 5 }}>
-          <Label color={c.ink} size={15} weight="900">Emergency number not set</Label>
-          <Label color={c.muted} size={12} style={{ marginTop: 6 }}>Add the correct local emergency number in Profile. In an immediate emergency, use your phone's emergency dialer.</Label>
-        </Card>
-      )}
-      <SectionLabel c={c} title="Trusted contact" />
-      <Card c={c}>
-        {first ? (
-          <View style={{ flexDirection: 'row', gap: 12, alignItems: 'center' }}>
-            <View style={{ flex: 1 }}>
-              <Label color={c.ink} size={18} weight="900">{first.name}</Label>
-              <Label color={c.muted} size={13} style={{ marginTop: 4 }}>{first.phone}</Label>
-            </View>
-            <MiniButton c={c} label="Edit" onPress={onContacts} />
-          </View>
-        ) : (
-          <View>
-            <Label color={c.ink} size={16} weight="900">No contact yet</Label>
-            <View style={{ marginTop: 10 }}><Action c={c} title="Add contact" tone="blue" height={61} style={{ marginBottom: 0 }} onPress={onContacts} /></View>
-          </View>
-        )}
-      </Card>
-      <Label color={c.muted} size={12} style={{ marginTop: 16, lineHeight: 18, textAlign: 'center' }}>
-        Motion detection starts your recorded voice check for 15 seconds. If you do not cancel, Tisvike attempts the SMS and/or call actions you enabled. Delivery and answered calls are not verified.
-      </Label>
-    </View>
-  );
+import { Label, Action, Card, ScreenHeading, SectionLabel, Icon } from '../components/UI';
+export default function SOS({c,contacts,emergencyNumber,onCall,onSOS,onShare,onContacts,notice,busy,safety,appActive,motionAvailable,nativeAvailable,onTest,lockStatus,onTool}) {
+  const first=contacts[0];const test=!!(safety?.testMotion&&appActive&&motionAvailable),active=!!(safety?.enabled&&nativeAvailable&&appActive&&motionAvailable);
+  return <View><ScreenHeading c={c} eyebrow="SAFETY ACTIONS" title="Safe Now" subtitle="Contact someone you trust when you need help."/>
+    <Card c={c} bg={c.redSoft} style={{alignItems:'center',padding:22,marginBottom:15,borderColor:'#713541'}}><View style={{width:96,height:96,borderRadius:48,backgroundColor:c.dangerFill,alignItems:'center',justifyContent:'center'}}><Icon name="shield" size={38} color={c.trueWhite}/><Label color={c.trueWhite} size={17} weight="900" style={{marginTop:5}}>SOS</Label></View><Label color={c.ink} size={21} weight="800" style={{marginTop:16}}>Text + call for pickup</Label><Label color={c.muted} size={13} style={{textAlign:'center',lineHeight:19,marginTop:8}}>Attempts SMS then a call to saved trusted contacts. Delivery is not guaranteed.</Label></Card>
+    <Action c={c} title="Send SOS + call" tone="red" icon="phone" height={65} disabled={busy} onPress={onSOS}/><Action c={c} title="Emergency SMS" tone="outline" icon="message" onPress={()=>onTool('sms')}/><Action c={c} title="Call trusted contact" tone="outline" icon="phone" onPress={()=>first?onCall(first.phone):notice('No emergency contact','Add a trusted contact under Profile.')}/><Action c={c} title="Share my location" tone="outline" icon="pin" disabled={busy} onPress={onShare}/>
+    {emergencyNumber?<Action c={c} title="Call emergency number" tone="outline" icon="phone" onPress={()=>onCall(emergencyNumber)}/>:<Card c={c}><Label color={c.orange} size={13} weight="700">Emergency number not set</Label><Label color={c.muted} size={12} style={{marginTop:6,lineHeight:18}}>Use your phone's emergency dialer in an immediate emergency. Set the local number in Profile.</Label></Card>}
+    <SectionLabel c={c} title="Safety monitoring"/><Card c={c} bg={test||active||lockStatus?.active?c.greenSoft:c.surface}><Label color={c.ink} weight="800" size={16}>{lockStatus?.active?(lockStatus.testOnly?'Lock-screen test active':'Lock-screen monitor active'):test?'Motion test ON - no texts sent':active?'Automatic monitoring ON':'Automatic detection OFF'}</Label><Label color={c.muted} size={12} style={{marginTop:7,lineHeight:18}}>{lockStatus?.active?'Experimental native service; may stop.':test?'Test mode does not send SMS or calls.':active?'Foreground motion detection can miss falls or trigger falsely.':'Enable Motion test under Profile.'}</Label><Label color={c.muted} size={12} style={{marginTop:6}}>Native bridge: {nativeAvailable?'loaded; permissions required':'NOT LINKED in installed APK'}</Label></Card><View style={{marginTop:10}}><Action c={c} title="Test voice check (no calls)" tone="outline" icon="play" onPress={onTest}/><Action c={c} title="Motion and lock-screen tools" tone="outline" icon="shake" onPress={()=>onTool('tools')}/></View>
+    <SectionLabel c={c} title="Trusted contact"/><Card c={c}><Label color={c.ink} size={17} weight="800">{first?first.name:'No contact yet'}</Label>{first?<Label color={c.muted} size={13} style={{marginTop:5}}>{first.phone}</Label>:null}<View style={{marginTop:10}}><Action c={c} title={first?'Manage contacts':'Add contact'} tone="outline" onPress={onContacts} style={{marginBottom:0}}/></View></Card></View>;
 }

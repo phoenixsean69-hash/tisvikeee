@@ -28,8 +28,8 @@ export default function Feature({ type, c, goBack, onHelp }) {
   const [answer, setAnswer] = useState('');
   return <View>
     <View style={{ alignSelf: 'flex-start', marginBottom: 17 }}><MiniButton c={c} label="< Back" onPress={goBack} /></View>
-    <ScreenHeading c={c} eyebrow="PRACTICAL GUIDANCE" title={type === 'assistant' ? 'Safety questions' : 'Safety tips'}
-      subtitle={type === 'assistant' ? 'Offline answers to common questions.' : 'Simple actions that make a difference.'} />
+    <ScreenHeading c={c} eyebrow="PRACTICAL GUIDANCE" title={type === 'assistant' ? 'Safety questions' : 'Smart Facts'}
+      subtitle={type === 'assistant' ? 'Offline answers to common questions.' : 'Practical advice for a safer night and journey home.'} />
     {type === 'assistant' ? <>
       <Card c={c} bg={c.blueSoft}>
         <Label color={c.ink} weight="900" size={17}>Ask about your safety</Label>
@@ -42,7 +42,7 @@ export default function Feature({ type, c, goBack, onHelp }) {
       {answer ? <Card c={c} style={{ marginTop: 7 }}><Label color={c.ink} weight="900" size={16}>Suggested next step</Label>
         <Label color={c.ink} size={15} style={{ marginTop: 9, lineHeight: 23 }}>{answer}</Label></Card> : null}
     </> : FAQ.map((item, i) => <Pressable key={item.question} onPress={() => setChosen(i)} accessibilityRole="button"
-      style={{ borderColor: i === chosen ? c.blue : c.border, borderWidth: i === chosen ? 2 : 1, backgroundColor: c.white, borderRadius: 14, padding: 17, marginBottom: 10 }}>
+      style={{ borderColor: i === chosen ? c.orange : c.border, borderWidth: i === chosen ? 2 : 1, backgroundColor: c.white, borderRadius: 14, padding: 17, marginBottom: 10 }}>
       <Label color={c.ink} size={17} weight="900">{item.question}</Label>
       {i === chosen ? <Label color={c.muted} size={14} style={{ lineHeight: 22, marginTop: 9 }}>{item.answer}</Label> : null}
     </Pressable>)}

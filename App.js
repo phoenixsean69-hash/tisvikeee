@@ -15,6 +15,7 @@ import Ride from './src/screens/Ride';
 import SOS from './src/screens/SOS';
 import Profile from './src/screens/Profile';
 import Feature from './src/screens/Feature';
+import Tools from './src/screens/Tools';
 import { Accelerometer } from 'expo-sensors';
 import { setAudioModeAsync, useAudioPlayer } from 'expo-audio';
 import { createMotionDetector } from './src/services/motionDetector';
@@ -86,6 +87,7 @@ export default function App() {
 
   useEffect(() => { scroll.current?.scrollTo({ y: 0, animated: false }); }, [tab, feature, !!model.trip]);
   function navigate(next) { setTab(next); setFeature(null); }
+  function openTool(next) { setTab('profile'); setFeature(next); }
   function ride(trusted) { setRideType(trusted ? 'trusted' : 'other'); navigate('ride'); }
   useEffect(() => {
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
@@ -345,6 +347,14 @@ export default function App() {
     });
   }
 
+  async function openEmergencyComposer() {
+    if (!emergencyContacts.length) { notice('Add a contact', 'Save a consenting trusted contact in Profile first.'); return; }
+    await execute(async () => {
+      const result = await fallbackSms(emergencyContacts);
+      notice(result?.result === 'cancelled' ? 'Composer closed' : 'Check Messages', result?.result === 'cancelled' ? 'No send confirmed.' : 'Press Send in your SMS app. Tisvike cannot confirm delivery.');
+    });
+  }
+
   async function prepareSOS() {
     if (!emergencyContacts.length) { notice('Add an emergency contact', 'Save a trusted contact in Profile first.'); return; }
     Alert.alert('Send SOS and call?', `Tisvike will try to send: "Please come pick me up, I'm at [GPS]" to saved contacts, then call the first contact. SMS may cost money; GPS may be unavailable. Android may block direct calls.`, [
@@ -419,29 +429,37 @@ export default function App() {
     </View>
   );
   if (!hydrated) return (
-    <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: '#F5F7FB' }}>
-      <ActivityIndicator size="large" color="#1556D5" />
-      <Label color="#17243A" size={18} weight="800" style={{ marginTop: 18 }}>Loading Tisvike...</Label>
+    <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: '#060E1B' }}>
+      <Brand c={c} onPress={() => {}} />
+      <ActivityIndicator size="large" color="#FF791E" style={{ marginTop: 24 }} />
+      <Label color="#A6B5C8" size={13} weight="600" style={{ marginTop: 18 }}>Loading Tisvike...</Label>
     </View>
   );
 
   let screen;
   if (tab === 'home') {
-    screen = <Home c={c} trip={model.trip} onRide={() => ride(false)} onTrusted={() => ride(true)}
+    screen = <Home c={c} trip={model.trip} onTool={openTool} onRide={() => ride(true)} onTrusted={() => ride(true)}
       onSOS={() => navigate('sos')} onContacts={() => navigate('profile')} onCheckIn={checkIn} />;
   } else if (tab === 'ride') {
-    screen = <Ride c={c} trip={model.trip} places={model.places} drivers={trustedDrivers}
+    screen = <Ride c={c} trip={model.trip} places={model.places} drivers={trustedDrivers} onTool={openTool} rideType={rideType}
       onRequest={requestPickup} onEnd={endTrip} onCall={call} onFind={() => execute(findNearbyTransport)}
       onDirections={destination => execute(() => openDirections(destination))} onShare={shareJourney}
       onSafe={checkIn} onSOS={() => navigate('sos')} onProfile={() => navigate('profile')} notice={notice} />;
   } else if (tab === 'sos') {
-    screen = <SOS c={c} contacts={emergencyContacts} emergencyNumber={model.emergencyNumber}
+    screen = <SOS c={c} contacts={emergencyContacts} emergencyNumber={model.emergencyNumber} onTool={openTool}
       onCall={call} onSOS={prepareSOS} onShare={shareLocation} onContacts={() => navigate('profile')}
       notice={notice} busy={busy} safety={model.safety} appActive={appActive}
       motionAvailable={motionAvailable} nativeAvailable={nativeReady()} lockStatus={lockStatus}
       onTest={() => armAlert('Test alarm', true)} onCancel={cancelAlert} />;
   } else if (feature) {
-    screen = <Feature type={feature} c={c} goBack={() => setFeature(null)} onHelp={() => navigate('sos')} />;
+    screen = feature === 'facts' || feature === 'assistant'
+      ? <Feature key={feature} type={feature} c={c} goBack={() => setFeature(null)} onHelp={() => navigate('sos')} />
+      : <Tools key={feature} type={feature} c={c} model={model} patch={patch}
+          goBack={() => feature === 'tools' ? setFeature(null) : setFeature('tools')}
+          onTool={openTool} onNavigate={navigate} onHelp={() => navigate('sos')}
+          onTest={() => armAlert('Test alarm', true)} onMotion={changeSafety}
+          onLock={toggleLockMonitor} lockStatus={lockStatus} onCall={call}
+          onSms={openEmergencyComposer} notice={notice} />;
   } else {
     screen = <Profile c={c} model={model} patch={patch} onFeature={setFeature} notice={notice}
       onCall={call} onChangeSafety={changeSafety} nativeAvailable={nativeReady()} nativeDetails={nativeDiagnostic()} appActive={appActive} motionAvailable={motionAvailable} motionStats={motionStats} onGetGPS={()=>currentPosition()} onLockMonitor={toggleLockMonitor} lockStatus={lockStatus} />;
@@ -449,12 +467,12 @@ export default function App() {
 
   return (
     <View style={{ flex: 1, backgroundColor: c.canvas }}>
-      <StatusBar barStyle="dark-content" backgroundColor={c.canvas} />
+      <StatusBar barStyle="light-content" backgroundColor={c.canvas} />
       <View style={[styles.appTop, { paddingTop: Platform.OS === 'android' ? (StatusBar.currentHeight || 18) + 9 : 55, borderBottomColor: c.border, backgroundColor: c.canvas }]}>
         <View style={styles.topInside}>
           <Brand c={c} onPress={() => navigate('home')} />
           <View style={{ alignItems: 'flex-end' }}>
-            <Label color={model.safety.enabled ? c.red : c.blue} size={11} weight="900">{lockStatus.active?(lockStatus.testOnly?'LOCK TEST ONLY':'LOCK MONITOR ON'):model.safety.testMotion&&appActive&&motionAvailable?'MOTION TEST ON':model.safety.enabled&&appActive&&motionAvailable?'SOS MONITOR ON':'SAFETY TOOLS'}</Label>
+            <Label color={model.safety.enabled ? c.red : c.orange} size={11} weight="900">{lockStatus.active?(lockStatus.testOnly?'LOCK TEST ONLY':'LOCK MONITOR ON'):model.safety.testMotion&&appActive&&motionAvailable?'MOTION TEST ON':model.safety.enabled&&appActive&&motionAvailable?'SOS MONITOR ON':'SAFETY TOOLS'}</Label>
             <Label color={c.muted} size={10}>{busy?'Working...':lockStatus.active?'Native service armed':(model.safety.testMotion||model.safety.enabled)?'App open only':'Not monitoring'}</Label>
           </View>
         </View>
@@ -469,13 +487,13 @@ export default function App() {
         </View>
       </KeyboardAvoidingView>
       <Modal visible={!!alarm} transparent animationType="fade" onRequestClose={cancelAlert}>
-        <View style={{ flex: 1, justifyContent: 'center', padding: 22, backgroundColor: '#112039DD' }}>
-          <View style={{ borderRadius: 26, backgroundColor: '#FFFFFF', padding: 24, alignItems: 'center' }}>
+        <View style={{ flex: 1, justifyContent: 'center', padding: 22, backgroundColor: '#030914EE' }}>
+          <View style={{ borderRadius: 20, backgroundColor: c.surface, borderColor: c.border, borderWidth: 1, padding: 24, alignItems: 'center' }}>
             <Label size={15} color={c.red} weight="900">{alarm?.drill ? 'TEST ONLY - NO SMS OR CALLS' : 'SAFETY CHECK - VOICE PLAYING'}</Label>
             <Label size={24} color={c.ink} weight="900" style={{ marginTop: 12, textAlign: 'center' }}>{alarm?.drill ? 'Motion detected (test)' : 'Motion detected'}</Label>
             <Label size={68} color={c.red} weight="900" style={{ marginTop: 10 }}>{alarm?.seconds ?? 15}</Label>
             <Label size={14} color={c.muted} style={{ textAlign: 'center', marginBottom: 18, lineHeight: 21 }}>
-              {alarm?.drill ? 'Voice check is playing. No SMS or calls in test mode.' : 'Tap below if you are safe. Otherwise Tisvike will contact your saved person when the timer ends.'}
+              {alarm?.drill ? 'Voice check is playing. No SMS or calls in test mode.' : 'Tap below if you are safe. Otherwise Tisvike will attempt your enabled SMS and/or call actions. Delivery is not guaranteed.'}
             </Label>
             <View style={{ width: '100%' }}>
               <Action c={c} tone="blue" height={86} title="I AM OK - CANCEL" onPress={cancelAlert} />
@@ -489,6 +507,6 @@ export default function App() {
 }
 
 const styles = StyleSheet.create({
-  appTop: { borderBottomWidth: 1, paddingBottom: 13, paddingHorizontal: 18 },
+  appTop: { borderBottomWidth: 1, paddingBottom: 12, paddingHorizontal: 18 },
   topInside: { alignSelf: 'center', width: '100%', maxWidth: 464, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10 },
 });
