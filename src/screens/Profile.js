@@ -102,7 +102,7 @@ export default function Profile({ c, model, patch, onFeature, notice, onCall, on
       <Card c={c} bg={c.orangeSoft}>
         <Label color={c.ink} size={15} weight="900">Lock-screen monitoring is experimental</Label>
         <Label color={c.muted} size={13} style={{ marginTop: 7, lineHeight: 20 }}>
-          When armed, Android uses a persistent safety notification while the screen is locked. A shake or possible fall triggers a 15-second voice check with an I AM OK notification action. SMS is attempted first, followed by calling. False alarms or missed falls are possible.
+          When armed, Android uses a persistent safety notification while the screen is locked. An armed shake or possible fall triggers a 15-second voice check with an I AM OK notification action. SMS is attempted first, followed by calling. False alarms or missed falls are possible.
         </Label>
         <Label color={c.red} size={12} weight="800" style={{ marginTop: 8 }}>Requires explicit arming while unlocked. Not guaranteed if Android stops or force-closes the service. Battery usage may increase.</Label>
         <Label color={c.muted} size={12} style={{ marginTop: 8 }}>Native SMS module: {nativeAvailable ? 'loaded' : 'NOT LINKED in installed APK'}</Label>
@@ -117,14 +117,14 @@ export default function Profile({ c, model, patch, onFeature, notice, onCall, on
         <View style={{marginTop:13}}>
           {lockStatus?.active ? <Action c={c} title="Stop lock-screen monitoring" tone="outline" height={69} onPress={()=>onLockMonitor('stop')}/> : <>
             <Action c={c} title="Test with screen locked (NO SMS)" tone="blue" height={77} onPress={()=>onLockMonitor('test')}/>
-            <Action c={c} title="Start REAL SMS + call monitor" tone="orange" height={77} onPress={()=>onLockMonitor('real')}/>
+            <Action c={c} title="Start REAL SMS + call monitor" tone="outline" height={77} onPress={()=>onLockMonitor('real')}/>
           </>}
         </View>
       </Card>
       <Card c={c} style={{ marginTop: 10 }}>
         <SettingSwitch c={c} title="Motion test only - no SMS or calls" description="Try your voice check without contacting anyone" value={model.safety.testMotion} onValueChange={v => onChangeSafety('testMotion', v)} />
         <SettingSwitch c={c} title="Enable automatic SOS" description="Opt in to calls and/or texts after the voice check" value={model.safety.enabled} onValueChange={v => onChangeSafety('enabled', v)} />
-        <SettingSwitch c={c} title="Triple-shake detection" description="Three back-and-forth shakes within four seconds" value={model.safety.shake} onValueChange={v => onChangeSafety('shake', v)} />
+        <SettingSwitch c={c} title="Triple-shake detection" description="Hold volume down for 2 seconds, then shake three times within the 20-second arming window." value={model.safety.shake} onValueChange={v => onChangeSafety('shake', v)} />
         <SettingSwitch c={c} title="Gentle shake sensitivity" description="Lower motion threshold; may trigger from daily activity" value={model.safety.shakeSensitivity !== 'standard'} onValueChange={v => onChangeSafety('shakeSensitivity', v ? 'gentle' : 'standard')} />
         <SettingSwitch c={c} title="Possible fall detection" description="Free fall, impact and stillness heuristic" value={model.safety.fall} onValueChange={v => onChangeSafety('fall', v)} />
         <SettingSwitch c={c} title="Automatic SMS after no response" description="Send real SMS to contacts after the voice check" value={model.safety.automaticSms} onValueChange={v => onChangeSafety('automaticSms', v)} />

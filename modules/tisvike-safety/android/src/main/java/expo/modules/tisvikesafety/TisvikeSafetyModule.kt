@@ -18,6 +18,11 @@ import org.json.JSONArray
 class TisvikeSafetyModule : Module() {
   override fun definition() = ModuleDefinition {
     Name("TisvikeSafety")
+    Function("configureShakeGate") { mode: Int -> VolumeShakeGate.configure(mode); true }
+    Function("shakeArmToken") { VolumeShakeGate.token(1) }
+    Function("consumeShakeArm") { token: Int -> VolumeShakeGate.consume(1, token) }
+    Function("shakeArmSeconds") { VolumeShakeGate.seconds() }
+    Function("clearShakeArm") { VolumeShakeGate.clear(); true }
 
     AsyncFunction("sendDirectSms") { number: String, text: String ->
       val context = appContext.reactContext ?: error("Android context unavailable")
@@ -59,6 +64,7 @@ class TisvikeSafetyModule : Module() {
       prefs.edit().putString("numbers", JSONArray(valid).toString()).putBoolean("sms", sms).putBoolean("calls", calls)
         .putBoolean("shake", shake).putBoolean("fall", fall)
         .putBoolean("gentle", sensitivity != "standard").putBoolean("testOnly", testOnly).putBoolean("armed", true).apply()
+      VolumeShakeGate.configure(0)
       val intent = Intent(context, SafetyMonitorService::class.java).setAction(SafetyMonitorService.ACTION_START)
       if (Build.VERSION.SDK_INT >= 26) context.startForegroundService(intent) else context.startService(intent)
       "monitor_requested"
@@ -66,6 +72,7 @@ class TisvikeSafetyModule : Module() {
     AsyncFunction("stopLockMonitoring") {
       val context = appContext.reactContext ?: error("Android context unavailable")
       context.getSharedPreferences(SafetyMonitorService.PREFS, Context.MODE_PRIVATE).edit().putBoolean("armed", false).apply()
+      VolumeShakeGate.disableNative()
       context.stopService(Intent(context, SafetyMonitorService::class.java))
       "monitor_stop_requested"
     }

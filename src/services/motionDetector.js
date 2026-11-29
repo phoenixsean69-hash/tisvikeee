@@ -7,13 +7,14 @@
  * A low threshold increases false positives (including walking and handling).
  * Never use this without explicit opt-in and a cancellable countdown.
  */
-export function createMotionDetector({ onShake, onFall, sensitivity = 'gentle' } = {}) {
+export function createMotionDetector({ onShake, onFall, sensitivity = 'gentle', shakeToken = () => 1 } = {}) {
   const gentle = sensitivity !== 'standard';
   const pulseThreshold = gentle ? 0.30 : 0.62; // g, high-pass acceleration
   const jerkThreshold = gentle ? 0.12 : 0.23; // g change since last sample
   let grav = null;
   let previous = null;
   let shakeCount = 0;
+  let previousToken = 0;
   let shakeAxis = null;
   let shakeSign = 0;
   let firstShakeAt = 0;
@@ -55,13 +56,16 @@ export function createMotionDetector({ onShake, onFall, sensitivity = 'gentle' }
     previous = [...raw];
 
     if (at - firedAt < 30000) return; // suppress repeated dispatch requests
+    const token = shakeToken();
+    if (token !== previousToken || !token) resetSequence();
+    previousToken = token;
     if (firstShakeAt && at - firstShakeAt > 4000) resetSequence();
 
     const axis = movement.reduce((best, v, k) => Math.abs(v) > Math.abs(movement[best]) ? k : best, 0);
     const displacement = Math.abs(movement[axis]);
     const sign = movement[axis] > 0 ? 1 : -1;
     const spacing = !lastShakeAt || at - lastShakeAt >= 245;
-    if (spacing && displacement >= pulseThreshold && jerk >= jerkThreshold) {
+    if (token && spacing && displacement >= pulseThreshold && jerk >= jerkThreshold) {
       if (!shakeCount) {
         shakeCount = 1;
         shakeAxis = axis;
@@ -74,11 +78,8 @@ export function createMotionDetector({ onShake, onFall, sensitivity = 'gentle' }
         lastShakeAt = at;
       }
       if (shakeCount >= 3) {
-        firedAt = at;
         resetSequence();
-        resetFall();
-        onShake?.();
-        return;
+        if (onShake?.(token) !== false) { firedAt = at; resetFall(); return; }
       }
     }
 

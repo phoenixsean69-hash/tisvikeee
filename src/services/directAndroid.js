@@ -43,6 +43,7 @@ export async function speakStayPut() {
 }
 export async function startLockMonitoring(contacts, {shake=true,fall=true,shakeSensitivity='gentle'}={}, testOnly=false) {
   if (!nativeReady()) throw new Error('Native safety module missing from this APK.');
+  if (shake && !volumeGateAvailable()) throw new Error('Rebuild the Android APK before enabling shake monitoring.');
   const phoneNumbers=contacts.map(c=>normalizePhone(c.phone)).filter(Boolean);
   if (!testOnly && !phoneNumbers.length) throw new Error('Save one consenting emergency contact first.');
   if (!testOnly) {
@@ -75,3 +76,11 @@ export async function openManualDialer(phone) {
   const to=normalizePhone(phone);
   if (to) await Linking.openURL(`tel:${to}`);
 }
+
+// Native-only hardware gesture. Fail closed on older development clients.
+export const volumeGateAvailable = () => !!native && typeof native.configureShakeGate==='function' && typeof native.shakeArmToken==='function' && typeof native.consumeShakeArm==='function' && typeof native.shakeArmSeconds==='function' && typeof native.clearShakeArm==='function';
+export function configureShakeGate(mode){try { if(volumeGateAvailable()) native.configureShakeGate(mode); } catch (_) {} }
+export function shakeArmToken(){try{return volumeGateAvailable()?native.shakeArmToken():0;}catch(_){return 0;}}
+export function consumeShakeArm(token){try{return volumeGateAvailable()&&native.consumeShakeArm(token)===true;}catch(_){return false;}}
+export function shakeArmSeconds(){try{return volumeGateAvailable()?native.shakeArmSeconds():0;}catch(_){return 0;}}
+export function clearShakeArm(){try{if(volumeGateAvailable()) native.clearShakeArm();}catch(_) {}}

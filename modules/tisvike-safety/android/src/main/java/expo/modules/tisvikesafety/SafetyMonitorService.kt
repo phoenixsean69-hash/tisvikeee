@@ -52,6 +52,7 @@ class SafetyMonitorService : Service(), SensorEventListener, LocationListener {
   private var initialized = false
   private var lastMagnitude = 1f
   private var shakeCount = 0
+  private var previousShakeToken = 0
   private var axisOfShake = -1
   private var signOfShake = 0
   private var firstShakeAt = 0L
@@ -118,7 +119,7 @@ class SafetyMonitorService : Service(), SensorEventListener, LocationListener {
     if (Build.VERSION.SDK_INT >= 26) Notification.Builder(this, channel) else Notification.Builder(this)
   private fun monitorNotification(): Notification = notificationBuilder(MONITOR_CHANNEL)
     .setSmallIcon(android.R.drawable.ic_dialog_info).setContentTitle(if (prefs.getBoolean("testOnly", false)) "Tisvike TEST monitoring ON" else "Tisvike safety monitoring ON")
-    .setContentText(if (prefs.getBoolean("testOnly", false)) "TEST ONLY: no messages or calls. Tap Stop to end." else "Screen-lock detection active. Tap Stop to end.")
+    .setContentText(if (prefs.getBoolean("testOnly", false)) "TEST ONLY: no messages or calls. Tap Stop to end." else "Fall monitoring if enabled. Shake requires a recent volume hold. Tap Stop to end.")
     .setVisibility(Notification.VISIBILITY_PUBLIC).setOngoing(true)
     .addAction(Notification.Action.Builder(null, "Stop monitoring", actionIntent(ACTION_STOP, 11)).build())
     .build()
@@ -263,7 +264,10 @@ class SafetyMonitorService : Service(), SensorEventListener, LocationListener {
       previous[i] = values[i]
     }
     val jerk = sqrt(jerk2)
-    if (prefs.getBoolean("shake", true)) {
+    val token = VolumeShakeGate.token(2)
+    if (token == 0 || token != previousShakeToken) resetShake()
+    previousShakeToken = token
+    if (token != 0 && prefs.getBoolean("shake", true)) {
       if (firstShakeAt > 0 && at - firstShakeAt > 4000L) resetShake()
       var axis = 0
       for (i in 1..2) if (abs(displacement[i]) > abs(displacement[axis])) axis = i
@@ -278,7 +282,8 @@ class SafetyMonitorService : Service(), SensorEventListener, LocationListener {
           shakeCount++; signOfShake = sign; lastShakeAt = at
         }
         if (shakeCount >= 3) {
-          lastFiredAt = at; resetShake(); resetFall(); beginCheck("Triple shake"); return
+          resetShake()
+          if (VolumeShakeGate.consume(2, token)) { lastFiredAt = at; resetFall(); beginCheck("Triple shake"); return }
         }
       }
     }
@@ -307,6 +312,7 @@ class SafetyMonitorService : Service(), SensorEventListener, LocationListener {
   override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) {}
   override fun onDestroy() {
     listening = false
+    VolumeShakeGate.disableNative()
     handler.removeCallbacks(heartbeat)
     handler.removeCallbacks(timeout)
     sensors.unregisterListener(this)

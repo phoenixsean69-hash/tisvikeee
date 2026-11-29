@@ -7,12 +7,12 @@
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",
-    "backgroundColor": "#060E1B",
+    "backgroundColor": "#F4F7FB",
     "android": {
       "package": "com.tisvike.uipreview",
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-icon.png",
-        "backgroundColor": "#060E1B"
+        "backgroundColor": "#FFFFFF"
       },
       "permissions": [
         "ACCESS_COARSE_LOCATION",
@@ -44,7 +44,8 @@
       }
     },
     "plugins": [
-      "expo-audio"
+      "expo-audio",
+      "./plugins/withVolumeShakeGate"
     ]
   }
 }

@@ -26,6 +26,6 @@ const icons = {
   'volume': require('../../assets/dark/volume.png'),
   'warning': require('../../assets/dark/warning.png'),
 };
-export function Icon({ name, size = 24, color = '#F5F7FA', style }) {
+export function Icon({ name, size = 24, color = '#124B9D', style }) {
   return <Image accessibilityIgnoresInvertColors accessible={false} source={icons[name] || icons.info} resizeMode="contain" style={[{width:size,height:size},name==='brand'?{}:{tintColor:color},style]} />;
 }

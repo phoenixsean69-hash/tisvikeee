@@ -47,3 +47,11 @@ These tests inspect source and synthetic sensor sequences; they are **not physic
 ### v3.2 migration safety
 
 Previous automatic SOS opt-in is intentionally reset when v3.2 is first installed. The lower gentle-shake threshold requires fresh user consent before any automatic messages/calls are attempted. Enable monitoring again in Profile only after using Motion test.
+
+## Volume-down shake gate (light UI update)
+- Blue is the normal CTA, orange is a brand accent, and red is reserved for emergency.
+- Enable a motion test first. With the app visible, hold volume down for two seconds. A toast/vibration indicates a 20-second, single-use shake window. Three alternating shakes start the existing 15-second check. Press I AM OK to cancel. Holding alone never sends anything. Fall detection is separate.
+- A new Android dev APK is required; old APKs fail closed for foreground shake detection. The key is not captured globally or while locked. A previously armed window can be used in native lock-monitor mode, if the service survives.
+- Source code is not a device test. Remote live location, independent driver verification, a dedicated voice recognizer, and global hardware shortcuts are not connected. Keyboard dictation, local GPS snapshots, manual driver checks, external Waze, calls and SMS handoffs are retained.
+- A timer reminder is shown in the active app or when it resumes; no notification while the app is closed is promised.
+- Keep your existing stored data and native consent controls. Never use the prototype as the sole safety measure.

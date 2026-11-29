@@ -16,6 +16,7 @@ import SOS from './src/screens/SOS';
 import Profile from './src/screens/Profile';
 import Feature from './src/screens/Feature';
 import Tools from './src/screens/Tools';
+import { configureShakeGate, shakeArmToken, consumeShakeArm, shakeArmSeconds, volumeGateAvailable, clearShakeArm } from './src/services/directAndroid';
 import { Accelerometer } from 'expo-sensors';
 import { setAudioModeAsync, useAudioPlayer } from 'expo-audio';
 import { createMotionDetector } from './src/services/motionDetector';
@@ -35,6 +36,8 @@ export default function App() {
   const [appActive, setAppActive] = useState(AppState.currentState !== 'background' && AppState.currentState !== 'inactive');
   const [motionAvailable, setMotionAvailable] = useState(null);
   const [lockStatus, setLockStatus] = useState({active:false,lastEvent:''});
+  const [shakeSeconds,setShakeSeconds]=useState(0);
+  const timerNotified=useRef(0);
   const [motionStats, setMotionStats] = useState({ samples: 0, g: '--' });
   const lastStatsAt = useRef(0);
   const [alarm, setAlarm] = useState(null);
@@ -141,6 +144,36 @@ export default function App() {
     Vibration.vibrate([0, 200, 200, 250]);
   }
   detectRef.current = armAlert;
+  // A real hardware hold is required for shake; fall stays independent.
+  useEffect(() => {
+    const mode = hydrated && model.safety.shake ? (lockStatus.active ? 2 : appActive && (model.safety.enabled || model.safety.testMotion) ? 1 : 0) : 0;
+    configureShakeGate(mode);
+  }, [hydrated,appActive,model.safety.shake,model.safety.enabled,model.safety.testMotion,lockStatus.active]);
+  useEffect(() => {
+    // Settings changes cannot carry a previously armed window into a new mode or recipient list.
+    clearShakeArm();
+  },[model.safety.enabled,model.safety.testMotion,model.safety.shake,model.safety.fall,model.safety.shakeSensitivity,model.safety.automaticSms,model.safety.automaticCall,model.contacts,lockStatus.active,lockStatus.testOnly]);
+  useEffect(()=>{
+    if(!hydrated||!appActive){setShakeSeconds(0);return;}
+    const refresh=()=>setShakeSeconds(shakeArmSeconds());
+    refresh(); const id=setInterval(refresh,350);return()=>clearInterval(id);
+  },[hydrated,appActive]);
+  useEffect(()=>{
+    if(!hydrated||!appActive||!lockStatus.active)return;
+    const id=setInterval(refreshLockStatus,5000);return()=>clearInterval(id);
+  },[hydrated,appActive,lockStatus.active]);
+  useEffect(()=>()=>configureShakeGate(0),[]);
+  useEffect(()=>{
+    const deadline=model.timer?.endAt;
+    if(!hydrated||!appActive||alarm||!deadline)return;
+    const tick=()=>{
+      if(Date.now()<deadline||timerNotified.current===deadline)return;
+      timerNotified.current=deadline;
+      patch({timer:{...model.timer,endAt:0,remaining:0}});
+      notice('Time to check in','Take a moment to plan your trip home. This reminder does not indicate sobriety or fitness to drive.');
+    };
+    tick(); const id=setInterval(tick,1000); return()=>clearInterval(id);
+  },[hydrated,appActive,!!alarm,model.timer?.endAt]);
   useEffect(() => {
     const sub = AppState.addEventListener('change', state => {
       setAppActive(state === 'active');
@@ -170,7 +203,8 @@ export default function App() {
       Accelerometer.setUpdateInterval(45); // recognize gentler, faster reversals
       const detector = createMotionDetector({
         sensitivity: model.safety.shakeSensitivity,
-        onShake: () => { if (model.safety.shake) detectRef.current?.('Triple shake'); },
+        shakeToken: () => model.safety.shake ? shakeArmToken() : 0,
+        onShake: token => { if (!consumeShakeArm(token)) return false; detectRef.current?.('Triple shake'); return true; },
         onFall: () => { if (model.safety.fall) detectRef.current?.('Possible fall'); },
       });
       subscription = Accelerometer.addListener(sample => {
@@ -227,7 +261,7 @@ export default function App() {
       notice('Choose alert actions', 'Enable automatic SMS, calls, or both before starting monitoring.'); return;
     }
     Alert.alert('Start motion monitoring?',
-      `With Tisvike OPEN, a triple shake or possible fall starts an AUDIO safety check with 15 seconds to tap I AM OK. If you do not respond, Tisvike will attempt ${model.safety.automaticSms ? 'SMS' : ''}${model.safety.automaticSms && model.safety.automaticCall ? ' and ' : ''}${model.safety.automaticCall ? 'a call to your first trusted contact' : ''}. False alarms and missed falls are possible. Charges may apply.`, [
+      `With Tisvike OPEN, hold volume down for 2 seconds to arm triple shake for 20 seconds. An armed triple shake or possible fall starts an AUDIO safety check with 15 seconds to tap I AM OK. If you do not respond, Tisvike will attempt ${model.safety.automaticSms ? 'SMS' : ''}${model.safety.automaticSms && model.safety.automaticCall ? ' and ' : ''}${model.safety.automaticCall ? 'a call to your first trusted contact' : ''}. False alarms and missed falls are possible. Charges may apply.`, [
         { text: 'Cancel', style: 'cancel' },
         { text: 'Enable', onPress: () => execute(async () => {
           const wantSms = model.safety.automaticSms;
@@ -260,7 +294,7 @@ export default function App() {
     if (!nativeReady()) { notice('Native module missing', nativeDiagnostic()); return; }
     Alert.alert(dryRun?'Start safe lock-screen test?':'Start REAL lock-screen safety monitoring?',
       dryRun?'This TEST plays the voice, displays an I AM OK notification and finishes after 15 seconds. NO SMS or calls can be made. Persistent monitoring uses extra battery.':
-      'Tisvike will show a persistent notification and use extra battery. An accidental shake/fall may cause a real SMS and call after a 15-second audible check. You can cancel from the lock-screen notification. Phone restrictions may interrupt monitoring. SMS charges may apply.',[
+      'Tisvike will show a persistent notification and use extra battery. An armed shake or possible fall may cause a real SMS and call after a 15-second audible check. You can cancel from the lock-screen notification. Phone restrictions may interrupt monitoring. SMS charges may apply.',[
         {text:'Not now',style:'cancel'},
         {text:'I agree - start',onPress:()=>execute(async()=>{
           await startLockMonitoring(emergencyContacts, model.safety, dryRun);
@@ -269,7 +303,7 @@ export default function App() {
           const status=await refreshLockStatus();
           if (!status.active) throw new Error('Android has not confirmed the monitor is running. Check the persistent notification and Android permission settings.');
           patch({safety:{...model.safety,enabled:false,testMotion:false,automaticSms:dryRun?model.safety.automaticSms:true,automaticCall:dryRun?model.safety.automaticCall:true,lockMonitoring:true}});
-          notice(dryRun?'Lock-screen TEST active':'Lock-screen LIVE monitoring started',dryRun?'Lock the phone and shake gently 3 times. Audio and the I AM OK notification will work, but no SMS or calls will be made.':'A persistent Tisvike notification should now appear. SMS is attempted before calling after an unanswered check. Android may stop the service.');
+          notice(dryRun?'Lock-screen TEST active':'Lock-screen LIVE monitoring started',dryRun?'While Tisvike is open, hold volume down for 2 seconds, then lock and shake within 20 seconds. Test only: no SMS or calls. Hardware hold and lock-screen behavior require device verification.':'A persistent Tisvike notification should now appear. SMS is attempted before calling after an unanswered check. Android may stop the service.');
         })},
       ]);
   }
@@ -280,7 +314,7 @@ export default function App() {
     if (field === 'testMotion') {
       cancelAlert();
       patch({ safety: { ...model.safety, testMotion: value, enabled: false } });
-      if (value) notice('Motion test active', 'Move the phone gently while Tisvike is open. The audio/countdown test NEVER sends SMS or places calls.');
+      if (value) notice('Motion test active', 'While Tisvike is open, hold volume down for 2 seconds, then shake three times within 20 seconds. The audio/countdown test NEVER sends SMS or places calls.');
       return;
     }
     if (field === 'enabled' && value) { enableAutomaticAlerts(); return; }
@@ -396,7 +430,10 @@ export default function App() {
             catch (_) { sentDirect=false; }
           }
         }
-        if (!sentDirect) await openSms([driver.phone],message);
+        if (!sentDirect) {
+          const result=await openSms([driver.phone],message);
+          if (result?.result==='cancelled') { notice('Pickup request cancelled','No journey was started.'); return; }
+        }
         const spoke=await speakStayPut();
         patch({trip:{destination:place.label,destLat:place.lat,destLon:place.lon,startedAt:new Date().toISOString(),mode:'trusted',driverName:driver.name}});
         navigate('ride');
@@ -429,10 +466,10 @@ export default function App() {
     </View>
   );
   if (!hydrated) return (
-    <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: '#060E1B' }}>
+    <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: c.canvas }}>
       <Brand c={c} onPress={() => {}} />
-      <ActivityIndicator size="large" color="#FF791E" style={{ marginTop: 24 }} />
-      <Label color="#A6B5C8" size={13} weight="600" style={{ marginTop: 18 }}>Loading Tisvike...</Label>
+      <ActivityIndicator size="large" color={c.blue} style={{ marginTop: 24 }} />
+      <Label color={c.muted} size={13} weight="600" style={{ marginTop: 18 }}>Loading Tisvike...</Label>
     </View>
   );
 
@@ -458,7 +495,7 @@ export default function App() {
           goBack={() => feature === 'tools' ? setFeature(null) : setFeature('tools')}
           onTool={openTool} onNavigate={navigate} onHelp={() => navigate('sos')}
           onTest={() => armAlert('Test alarm', true)} onMotion={changeSafety}
-          onLock={toggleLockMonitor} lockStatus={lockStatus} onCall={call}
+          onLock={toggleLockMonitor} lockStatus={lockStatus} onCall={call} shakeSeconds={shakeSeconds} volumeAvailable={volumeGateAvailable()}
           onSms={openEmergencyComposer} notice={notice} />;
   } else {
     screen = <Profile c={c} model={model} patch={patch} onFeature={setFeature} notice={notice}
@@ -467,13 +504,13 @@ export default function App() {
 
   return (
     <View style={{ flex: 1, backgroundColor: c.canvas }}>
-      <StatusBar barStyle="light-content" backgroundColor={c.canvas} />
+      <StatusBar barStyle="dark-content" backgroundColor={c.canvas} />
       <View style={[styles.appTop, { paddingTop: Platform.OS === 'android' ? (StatusBar.currentHeight || 18) + 9 : 55, borderBottomColor: c.border, backgroundColor: c.canvas }]}>
         <View style={styles.topInside}>
           <Brand c={c} onPress={() => navigate('home')} />
           <View style={{ alignItems: 'flex-end' }}>
             <Label color={model.safety.enabled ? c.red : c.orange} size={11} weight="900">{lockStatus.active?(lockStatus.testOnly?'LOCK TEST ONLY':'LOCK MONITOR ON'):model.safety.testMotion&&appActive&&motionAvailable?'MOTION TEST ON':model.safety.enabled&&appActive&&motionAvailable?'SOS MONITOR ON':'SAFETY TOOLS'}</Label>
-            <Label color={c.muted} size={10}>{busy?'Working...':lockStatus.active?'Native service armed':(model.safety.testMotion||model.safety.enabled)?'App open only':'Not monitoring'}</Label>
+            <Label color={c.muted} size={10}>{busy?'Working...':shakeSeconds>0?`Shake armed: ${shakeSeconds}s`:lockStatus.active?'Native service active':(model.safety.testMotion||model.safety.enabled)?'Hold volume down to arm shake':'Not monitoring'}</Label>
           </View>
         </View>
       </View>
@@ -487,7 +524,7 @@ export default function App() {
         </View>
       </KeyboardAvoidingView>
       <Modal visible={!!alarm} transparent animationType="fade" onRequestClose={cancelAlert}>
-        <View style={{ flex: 1, justifyContent: 'center', padding: 22, backgroundColor: '#030914EE' }}>
+        <View style={{ flex: 1, justifyContent: 'center', padding: 22, backgroundColor: '#102544B8' }}>
           <View style={{ borderRadius: 20, backgroundColor: c.surface, borderColor: c.border, borderWidth: 1, padding: 24, alignItems: 'center' }}>
             <Label size={15} color={c.red} weight="900">{alarm?.drill ? 'TEST ONLY - NO SMS OR CALLS' : 'SAFETY CHECK - VOICE PLAYING'}</Label>
             <Label size={24} color={c.ink} weight="900" style={{ marginTop: 12, textAlign: 'center' }}>{alarm?.drill ? 'Motion detected (test)' : 'Motion detected'}</Label>

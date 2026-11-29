@@ -21,3 +21,16 @@ Use a physical Android device with a SIM, mobile credit, and a consenting test c
 - [ ] Verify no alert is marked “delivered” simply because Android accepted a request.
 
 Block production release until device builds, phone/network behavior, security review, sensor false-positive/false-negative testing and safety UX validation are complete.
+
+## New volume hold acceptance checks
+- [ ] Fresh development APK installed; no hardware arming in Expo Go.
+- [ ] In Motion test, shake repeatedly without holding volume down: no triple-shake alert.
+- [ ] Short volume-down press or release before 2 seconds: no arm.
+- [ ] Hold 2 seconds with Tisvike open: toast; 20-second countdown. Volume alone sends nothing.
+- [ ] Shake three times before expiry: 15-second TEST check. Cancel; no calls or SMS.
+- [ ] Repeat shakes without a second hold: no alert. Wait for expiry and test again.
+- [ ] Disable shake/monitor or leave the foreground in JS mode: gate clears.
+- [ ] With native TEST monitor active, arm while open, then lock and shake before expiry; confirm test notification and cancellation. Holding while locked is not supported.
+- [ ] Fall test remains independent; use synthetic samples, never an actual human fall.
+- [ ] Verify blue normal CTA, red emergency CTA, readable contrast, launcher icon and header logo on phone.
+- [ ] Verify timer expiry on another screen, app resume, cancelled pickup SMS, Waze and actual consenting test contact receipt.
