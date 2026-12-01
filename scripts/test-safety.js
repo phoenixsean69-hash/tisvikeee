@@ -62,3 +62,16 @@ d.feed({ x: 0, y: 0, z: 1.0 }, 1800);
 for (let t = 1950; t <= 5300; t += 100) d.feed({ x: 0, y: 0, z: 1.0 }, t);
 assert.equal(falls, 1, 'Synthetic fall should trigger the fall heuristic');
 console.log('PASS: stationary, gentle shake, standard shake, cooldown, walking, single bump, synthetic fall');
+
+// v3.5: exercise the actual token gate and disabled-fall isolation.
+let gate=0, gateHits=0;
+const gated=createMotionDetector({shakeToken:()=>gate,onShake:()=>{gateHits++;gate=0;return true;}});
+simulateShake(gated,0.42,1000);assert.equal(gateHits,0);
+gate=11;simulateShake(gated,0.42,5000);assert.equal(gateHits,1);
+simulateShake(gated,0.42,40000);assert.equal(gateHits,1);
+let disabledFalls=0, afterFallShakes=0;
+const noFall=createMotionDetector({fallEnabled:()=>false,onFall:()=>disabledFalls++,onShake:()=>afterFallShakes++});
+noFall.feed({x:0,y:0,z:1},1000);noFall.feed({x:0,y:0,z:0.2},1200);noFall.feed({x:0,y:0,z:0.2},1360);noFall.feed({x:0,y:0,z:3.3},1500);noFall.feed({x:0,y:0,z:1},1800);
+for(let t=1950;t<=5300;t+=100)noFall.feed({x:0,y:0,z:1},t);
+assert.equal(disabledFalls,0);simulateShake(noFall,0.42,7000);assert.equal(afterFallShakes,1);
+console.log('PASS: unarmed shake blocked, single-use token, disabled fall does not suppress shake');

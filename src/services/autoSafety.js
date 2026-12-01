@@ -6,7 +6,12 @@ export function pickupSosMessage(location) {
   const c = location?.coords;
   if (Number.isFinite(c?.latitude) && Number.isFinite(c?.longitude)) {
     const pair = `${c.latitude.toFixed(6)}, ${c.longitude.toFixed(6)}`;
-    return `Please come pick me up, I'm at ${pair}. ${locationLink(c)} - Tisvike SOS`;
+    const stamp=Number.isFinite(location.timestamp)?location.timestamp:null;
+    const age=stamp!==null?Math.max(0,Math.floor((Date.now()-stamp)/1000)):null;
+    const freshness=age!==null&&age<=30?'Recent GPS fix':'Last known GPS fix';
+    const time=stamp!==null?new Date(stamp).toISOString():'time unknown';
+    const accuracy=Number.isFinite(c.accuracy)?Math.round(c.accuracy)+' m':'unknown';
+    return `Please come pick me up. ${freshness}: ${pair}. ${locationLink(c)}. Recorded: ${time}; age: ${age===null?'unknown':age+'s'}; accuracy: ${accuracy}. - Tisvike SOS`;
   }
   return "Please come pick me up, I'm at an unknown location (GPS unavailable). Please call me now. - Tisvike SOS";
 }

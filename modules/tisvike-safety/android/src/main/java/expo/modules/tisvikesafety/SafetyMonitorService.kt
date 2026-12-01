@@ -63,10 +63,18 @@ class SafetyMonitorService : Service(), SensorEventListener, LocationListener {
   private var lowSince = 0L
   private var stillSince = 0L
   private var alarmReason = "Possible emergency"
+  private fun cancellationAvailable(): Boolean {
+    if (Build.VERSION.SDK_INT >= 24 && !notificationManager.areNotificationsEnabled()) return false
+    return Build.VERSION.SDK_INT < 26 || (notificationManager.getNotificationChannel(ALERT_CHANNEL)?.importance ?: 0) > NotificationManager.IMPORTANCE_NONE
+  }
   private val heartbeat = object : Runnable {
     override fun run() {
       if (listening) {
-        prefs.edit().putLong("heartbeat", System.currentTimeMillis()).apply()
+        if (!prefs.getBoolean("armed", false) || !cancellationAvailable()) {
+          prefs.edit().putBoolean("armed", false).putString("lastEvent", "Monitoring stopped: cancellation notification unavailable or monitor disarmed").apply()
+          stopSelf(); return
+        }
+        prefs.edit().putLong("heartbeat", android.os.SystemClock.elapsedRealtime()).apply()
         handler.postDelayed(this, 4000L)
       }
     }
@@ -89,7 +97,7 @@ class SafetyMonitorService : Service(), SensorEventListener, LocationListener {
   }
   override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
     when (intent?.action) {
-      ACTION_STOP -> { stopSelf(); return START_NOT_STICKY }
+      ACTION_STOP -> { prefs.edit().putBoolean("armed",false).commit(); cancelCheck(); stopSelf(); return START_NOT_STICKY }
       ACTION_CANCEL -> {
         cancelCheck()
         if (!listening) stopSelf()
@@ -98,6 +106,7 @@ class SafetyMonitorService : Service(), SensorEventListener, LocationListener {
       ACTION_START -> {
         if (!prefs.getBoolean("armed", false)) { stopSelf(); return START_NOT_STICKY }
         try {
+          check(cancellationAvailable()) { "Enable safety check notifications before monitoring" }
           if (Build.VERSION.SDK_INT >= 34) {
             startForeground(MONITOR_ID, monitorNotification(), ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE or ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION)
           } else startForeground(MONITOR_ID, monitorNotification())
@@ -172,6 +181,7 @@ class SafetyMonitorService : Service(), SensorEventListener, LocationListener {
   }
   private fun beginCheck(reason: String) {
     if (pending || !prefs.getBoolean("armed", false)) return
+    if (!cancellationAvailable()) { prefs.edit().putBoolean("armed",false).apply(); stopSelf(); return }
     pending = true
     alarmReason = reason
     prefs.edit().putBoolean("checking", true).putString("lastEvent", "$reason check: waiting 15 seconds").apply()
@@ -199,6 +209,7 @@ class SafetyMonitorService : Service(), SensorEventListener, LocationListener {
   } catch (_: Exception) { emptyList() }
   private fun sendThenCall() {
     if (!pending) return
+    if (!prefs.getBoolean("armed",false) || !cancellationAvailable()) { cancelCheck(); stopSelf(); return }
     pending = false
     prefs.edit().putBoolean("checking", false).apply()
     handler.removeCallbacks(timeout)
@@ -215,7 +226,11 @@ class SafetyMonitorService : Service(), SensorEventListener, LocationListener {
     val loc = bestLocation()
     val where = if (loc != null) {
       val pair = String.format(java.util.Locale.US, "%.6f, %.6f", loc.latitude, loc.longitude)
-      "Please come pick me up, I'm at $pair. https://www.google.com/maps/search/?api=1&query=${loc.latitude},${loc.longitude} - Tisvike SOS"
+      val age = ((System.currentTimeMillis()-loc.time).coerceAtLeast(0L))/1000L
+      val freshness = if (age <= 30L) "Recent GPS fix" else "Last known GPS fix"
+      val accuracy = if (loc.hasAccuracy()) "${loc.accuracy.toInt()}m" else "unknown"
+      val recorded = java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'",java.util.Locale.US).apply { timeZone=java.util.TimeZone.getTimeZone("UTC") }.format(java.util.Date(loc.time))
+      "Please come pick me up. $freshness: $pair. https://www.google.com/maps/search/?api=1&query=${loc.latitude},${loc.longitude}. Recorded: $recorded; age: ${age}s; accuracy: $accuracy. - Tisvike SOS"
     } else "Please come pick me up, I'm at an unknown location (GPS unavailable). Please call me now. - Tisvike SOS"
     val problems = mutableListOf<String>()
     var queued = 0

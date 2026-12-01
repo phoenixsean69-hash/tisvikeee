@@ -10,7 +10,8 @@ export function locationLink(coords) {
 
 export async function currentPosition({ quick = false } = {}) {
   // Emergency fast path never blocks on a location permission dialog.
-  const permission = quick ? await Location.getForegroundPermissionsAsync() : await Location.requestForegroundPermissionsAsync();
+  let permission=await Location.getForegroundPermissionsAsync();
+  if (!quick && permission.status!=='granted' && permission.canAskAgain!==false) permission=await Location.requestForegroundPermissionsAsync();
   if (permission.status !== 'granted') {
     if (quick) return null;
     throw new Error('Location permission was not granted. You can still make calls or send a message without GPS.');

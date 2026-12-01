@@ -45,6 +45,9 @@ export default function App() {
   const alarmLocked = useRef(false);
   const detectRef = useRef(null);
   const running = useRef(false);
+  const emergencyRunning = useRef(false);
+  const contactEditing = useRef(false);
+  const currentModel = useRef(model); currentModel.current = model;
   const scroll = useRef(null);
   const c = useMemo(() => getTheme(model.accent, model.contrast), [model.accent, model.contrast]);
   const emergencyContacts = model.contacts.filter(x => x.kind === 'contact');
@@ -57,10 +60,27 @@ export default function App() {
     return status;
   }
   useEffect(() => { if (hydrated) refreshLockStatus(); }, [hydrated]);
-  useEffect(() => {
-    if (!hydrated || !lockStatus.active) return;
-    updateLockContacts(emergencyContacts).catch(()=>{});
-  }, [hydrated, model.contacts, lockStatus.active]);
+  // Contacts may not change while the native monitor is armed. Stop first, then save.
+  async function changeContacts(next) {
+    if (contactEditing.current || running.current || emergencyRunning.current || alarmLocked.current) {
+      notice('Please try again','Finish the current safety or contact action before editing contacts.'); return false;
+    }
+    contactEditing.current=true;
+    try {
+      if (nativeReady()) {
+        const status=await getLockMonitorStatus();
+        if (status.active || status.checking) { notice('Stop safety monitoring first','Stop the monitor before changing trusted contacts.'); return false; }
+        await stopLockMonitoring();
+        const numbers=next.filter(x=>x.kind==='contact');
+        if(numbers.length>10) throw Error('Native monitoring supports at most ten emergency contacts.');
+        const count=await updateLockContacts(numbers);
+        if (count!==new Set(numbers.map(x=>x.phone)).size) throw Error('Native contact list could not be verified.');
+        setLockStatus({active:false,lastEvent:'Contacts updated; monitoring off'});
+      }
+      patch({contacts:next,safety:{...model.safety,enabled:false,lockMonitoring:false}}); return true;
+    } catch(e) { notice('Contact change not applied',e.message); return false; }
+    finally { contactEditing.current=false; }
+  }
 
   function notice(title, body) { Alert.alert(title, body, [{ text: 'OK' }]); }
   function patch(changes) { setModel(v => ({ ...v, ...changes })); }
@@ -70,7 +90,7 @@ export default function App() {
     (async () => {
       try {
         const data = await loadData();
-        if (alive) setModel(data);
+        if (alive) setModel({...data,safety:{...data.safety,enabled:false}}); // Re-arm explicitly using native monitoring after upgrade.
       } catch (e) {
         // Avoid overwriting corrupt/unreadable data with empty defaults.
         if (alive) { setLoadError(e.message); return; }
@@ -135,13 +155,14 @@ export default function App() {
     setAlarm(null);
   }
   function armAlert(reason, drill = false) {
-    if (alarmLocked.current || running.current) return;
+    if (alarmLocked.current || emergencyRunning.current) return false;
     const testOnly = drill || model.safety.testMotion === true;
     if (!testOnly && (!model.safety.enabled || !nativeReady() || !emergencyContacts.length ||
-      (!model.safety.automaticSms && !model.safety.automaticCall))) return;
+      (!model.safety.automaticSms && !model.safety.automaticCall))) return false;
     alarmLocked.current = true;
     setAlarm({ reason, seconds: 15, drill: testOnly });
     Vibration.vibrate([0, 200, 200, 250]);
+    return true;
   }
   detectRef.current = armAlert;
   // A real hardware hold is required for shake; fall stays independent.
@@ -204,7 +225,8 @@ export default function App() {
       const detector = createMotionDetector({
         sensitivity: model.safety.shakeSensitivity,
         shakeToken: () => model.safety.shake ? shakeArmToken() : 0,
-        onShake: token => { if (!consumeShakeArm(token)) return false; detectRef.current?.('Triple shake'); return true; },
+        onShake: token => { if (alarmLocked.current || emergencyRunning.current) return false; if (!consumeShakeArm(token)) return false; return detectRef.current?.('Triple shake') === true; },
+        fallEnabled: () => model.safety.fall,
         onFall: () => { if (model.safety.fall) detectRef.current?.('Possible fall'); },
       });
       subscription = Accelerometer.addListener(sample => {
@@ -234,12 +256,14 @@ export default function App() {
       return;
     }
     if (!activeRef.current) return; // never dispatch from an inaccessible background alert
-    execute(() => deliverAlert(pending.reason));
+    void deliverAlert(pending.reason);
   }, [alarm]);
 
-  async function deliverAlert(reason, manual = false) {
+  async function deliverAlert(reason, manual = false, approved = null) {
+    if (emergencyRunning.current) { notice('Safety action in progress','An emergency action is already being attempted.'); return; }
+    emergencyRunning.current=true;
     try {
-      const result = await runEmergency({ contacts: emergencyContacts, automaticSms: manual || model.safety.automaticSms, automaticCall: manual || model.safety.automaticCall, reason });
+      const result = await runEmergency({ contacts: emergencyContacts, automaticSms: approved ? approved.sms : manual || model.safety.automaticSms, automaticCall: approved ? approved.calls : manual || model.safety.automaticCall, reason });
       const summary = `${result.submitted.length} SMS requests submitted; ${result.failed.length} failed. ` +
         `Call status: ${result.call}. Android acceptance is NOT proof of SMS delivery or an answered call.`;
       patch({ safetyEvents: [{ at: new Date().toISOString(), reason, result: summary }, ...model.safetyEvents].slice(0, 15) });
@@ -248,66 +272,47 @@ export default function App() {
         '\nCall emergency services yourself if you are in danger.');
     } catch (e) {
       notice('Automatic SOS failed', `${e.message}\nUse Call trusted contact or open the SMS composer below.`);
-    }
+    } finally { emergencyRunning.current=false; }
   }
   async function enableAutomaticAlerts() {
-    if (!emergencyContacts.length) {
-      notice('Add an emergency contact', 'Save at least one consenting trusted contact in Profile.'); return;
-    }
-    if (!nativeReady()) {
-      notice('Native module unavailable', nativeDiagnostic()); return;
-    }
-    if (!model.safety.automaticSms && !model.safety.automaticCall) {
-      notice('Choose alert actions', 'Enable automatic SMS, calls, or both before starting monitoring.'); return;
-    }
-    Alert.alert('Start motion monitoring?',
-      `With Tisvike OPEN, hold volume down for 2 seconds to arm triple shake for 20 seconds. An armed triple shake or possible fall starts an AUDIO safety check with 15 seconds to tap I AM OK. If you do not respond, Tisvike will attempt ${model.safety.automaticSms ? 'SMS' : ''}${model.safety.automaticSms && model.safety.automaticCall ? ' and ' : ''}${model.safety.automaticCall ? 'a call to your first trusted contact' : ''}. False alarms and missed falls are possible. Charges may apply.`, [
-        { text: 'Cancel', style: 'cancel' },
-        { text: 'Enable', onPress: () => execute(async () => {
-          const wantSms = model.safety.automaticSms;
-          const wantCall = model.safety.automaticCall;
-          const status = await requestSafetyPermissions({ sms: wantSms, calls: wantCall });
-          const useSms = wantSms && status.smsGranted;
-          const useCall = wantCall && status.callGranted;
-          if (!useSms && !useCall) {
-            notice('Monitoring not enabled', 'Android denied the requested SMS and call permissions. Try enabling calls alone if SMS is restricted.');
-            return;
-          }
-          patch({ safety: { ...model.safety, enabled: true, testMotion: false, consentedV32: true, automaticSms: useSms, automaticCall: useCall } });
-          notice('Monitoring active while open', `Audio check-ins and 15-second cancellation enabled. SMS: ${useSms ? 'on' : 'off'}. Call: ${useCall ? 'on' : 'off'}. Phone lock and background use are NOT monitored.`);
-        }) },
-      ]);
+    // Real automatic monitoring is native, not a screen-dependent JS timer.
+    return toggleLockMonitor('real');
   }
   async function toggleLockMonitor(mode) {
+    if (contactEditing.current) { notice('Contact change in progress','Finish saving contacts first.'); return; }
     if (mode === 'stop') {
-      await execute(async () => {
+      // Stop must not wait behind a map or ride operation.
+      try {
         await stopLockMonitoring();
         setLockStatus({active:false,lastEvent:'Monitoring stopped by user'});
-        patch({safety:{...model.safety,lockMonitoring:false}});
-        notice('Lock-screen monitor stopped','No new shake/fall actions should be initiated.');
-      });
+        cancelAlert(); patch({safety:{...model.safety,enabled:false,lockMonitoring:false}});
+        notice('Lock-screen monitor stopped','New automatic alerts are disabled. Already submitted messages cannot be recalled.');
+      } catch(e) { notice('Stop failed',e.message); }
       return;
     }
     const dryRun = mode === 'test';
+    if (!dryRun && !model.safety.automaticSms && !model.safety.automaticCall) { notice('Choose alert actions','Enable SMS, calling or both first.'); return; }
     if (model.safety.testMotion) { notice('Turn off motion test', 'Turn off Motion test only before enabling automatic emergency actions.'); return; }
     if (!dryRun && !emergencyContacts.length) { notice('Add emergency contacts', 'Save at least one consenting emergency contact first.'); return; }
     if (!nativeReady()) { notice('Native module missing', nativeDiagnostic()); return; }
     Alert.alert(dryRun?'Start safe lock-screen test?':'Start REAL lock-screen safety monitoring?',
       dryRun?'This TEST plays the voice, displays an I AM OK notification and finishes after 15 seconds. NO SMS or calls can be made. Persistent monitoring uses extra battery.':
-      'Tisvike will show a persistent notification and use extra battery. An armed shake or possible fall may cause a real SMS and call after a 15-second audible check. You can cancel from the lock-screen notification. Phone restrictions may interrupt monitoring. SMS charges may apply.',[
+      `Tisvike will show a persistent notification and use extra battery. An armed shake or possible fall may attempt ${model.safety.automaticSms?'SMS':''}${model.safety.automaticSms&&model.safety.automaticCall?' and ':''}${model.safety.automaticCall?'calling':''} after a 15-second audible check. Cancel from the lock-screen notification. Android restrictions may interrupt monitoring; charges may apply.`,[
         {text:'Not now',style:'cancel'},
         {text:'I agree - start',onPress:()=>execute(async()=>{
+          if(contactEditing.current || JSON.stringify(currentModel.current.contacts)!==JSON.stringify(model.contacts) || JSON.stringify(currentModel.current.safety)!==JSON.stringify(model.safety)) throw Error('Safety configuration changed. Confirm again.');
           await startLockMonitoring(emergencyContacts, model.safety, dryRun);
           // Native service may need a moment before writing its heartbeat.
           await new Promise(resolve=>setTimeout(resolve,1400));
           const status=await refreshLockStatus();
-          if (!status.active) throw new Error('Android has not confirmed the monitor is running. Check the persistent notification and Android permission settings.');
-          patch({safety:{...model.safety,enabled:false,testMotion:false,automaticSms:dryRun?model.safety.automaticSms:true,automaticCall:dryRun?model.safety.automaticCall:true,lockMonitoring:true}});
-          notice(dryRun?'Lock-screen TEST active':'Lock-screen LIVE monitoring started',dryRun?'While Tisvike is open, hold volume down for 2 seconds, then lock and shake within 20 seconds. Test only: no SMS or calls. Hardware hold and lock-screen behavior require device verification.':'A persistent Tisvike notification should now appear. SMS is attempted before calling after an unanswered check. Android may stop the service.');
+          if (!status.active) { await stopLockMonitoring(); throw new Error('Android has not confirmed monitoring. Check notification settings and try again.'); }
+          patch({safety:{...model.safety,enabled:false,testMotion:false,automaticSms:model.safety.automaticSms,automaticCall:model.safety.automaticCall,lockMonitoring:true}});
+          notice(dryRun?'Lock-screen TEST active':'Lock-screen LIVE monitoring started',dryRun?'While Tisvike is open, hold volume down for 2 seconds, then lock and shake within 20 seconds. Test only: no SMS or calls. Hardware hold and lock-screen behavior require device verification.':'A persistent Tisvike notification should now appear. Enabled emergency actions are attempted after an unanswered check. Android may stop the service.');
         })},
       ]);
   }
   function changeSafety(field, value) {
+    if(field==='enabled' && !value && lockStatus.active && !lockStatus.testOnly){ void toggleLockMonitor('stop'); return; }
     if (lockStatus.active && ['testMotion', 'enabled', 'shake', 'fall', 'shakeSensitivity', 'automaticSms', 'automaticCall'].includes(field)) {
       notice('Stop monitoring first', 'Stop the native lock-screen monitor before changing safety settings or starting a motion test.'); return;
     }
@@ -390,17 +395,29 @@ export default function App() {
   }
 
   async function prepareSOS() {
-    if (!emergencyContacts.length) { notice('Add an emergency contact', 'Save a trusted contact in Profile first.'); return; }
+    if (!emergencyContacts.length) { notice('Add an emergency contact','Save a trusted contact in Profile first.'); return; }
+    if (emergencyRunning.current) { notice('Safety action in progress','An emergency action is already being attempted.'); return; }
     Alert.alert('Send SOS and call?', `Tisvike will try to send: "Please come pick me up, I'm at [GPS]" to saved contacts, then call the first contact. SMS may cost money; GPS may be unavailable. Android may block direct calls.`, [
       {text:'Cancel',style:'cancel'},
-      {text:'SEND SOS + CALL',style:'destructive',onPress:()=>execute(async()=>{
-        if (nativeReady()) {
-          const perm=await requestSafetyPermissions({sms:true,calls:true});
-          if (perm.granted) { await deliverAlert('Manual SOS',true); return; }
-          notice('Automatic actions not fully permitted', 'Opening the manual SMS composer. You must press Send; call your contact separately if necessary.');
-        }
-        await fallbackSms(emergencyContacts);
-      })},
+      {text:'SEND SOS + CALL',style:'destructive',onPress:async()=>{
+        if(emergencyRunning.current) return;
+        try {
+          if(nativeReady()) {
+            const status=await getLockMonitorStatus();
+            if(status.checking){notice('Safety check already active','Use the native safety notification to manage the pending check.');return;}
+            const perm=await requestSafetyPermissions({sms:true,calls:true});
+            if(perm.smsGranted||perm.callGranted){
+              if(contactEditing.current||JSON.stringify(currentModel.current.contacts)!==JSON.stringify(model.contacts)) throw Error('Contact configuration changed; confirm again.');
+              if((await getLockMonitorStatus()).checking){notice('Safety check already active','Use the native notification to manage the pending check.');return;}
+              cancelAlert();
+              await deliverAlert('Manual SOS',true,{sms:perm.smsGranted,calls:perm.callGranted});
+              if(!perm.smsGranted||!perm.callGranted) notice('Some permissions unavailable','Use the manual SMS or call action for the missing channel.');
+              return;
+            }
+          }
+          await fallbackSms(emergencyContacts);
+        } catch(e){notice('Emergency action unavailable',e.message);}
+      }},
     ]);
   }
 
@@ -433,12 +450,16 @@ export default function App() {
         if (!sentDirect) {
           const result=await openSms([driver.phone],message);
           if (result?.result==='cancelled') { notice('Pickup request cancelled','No journey was started.'); return; }
+          if (result?.result !== 'sent') {
+            const confirmed = await new Promise(resolve => Alert.alert('Did you send the pickup message?', 'Android did not confirm sending. Start a local journey only if you sent the message yourself. Driver availability is still unconfirmed.', [{text:'Not sent',style:'cancel',onPress:()=>resolve(false)},{text:'I sent it',onPress:()=>resolve(true)}],{cancelable:true,onDismiss:()=>resolve(false)}));
+            if (!confirmed) return;
+          }
         }
         const spoke=await speakStayPut();
         patch({trip:{destination:place.label,destLat:place.lat,destLon:place.lon,startedAt:new Date().toISOString(),mode:'trusted',driverName:driver.name}});
         navigate('ride');
-        notice(sentDirect?'Pickup text submitted':'Press Send in Messages',
-          `${sentDirect?'Android accepted the SMS request but delivery is not verified.':'The SMS composer opened; you still need to send it.'}\n${spoke?'Voice reminder requested: Stay where you are.':'Stay where you are in a safe, well-lit place.'}\nYour driver must confirm availability.`);
+        notice(sentDirect?'Pickup text submitted':'Pickup request recorded',
+          `${sentDirect?'Android accepted the SMS request but delivery is not verified.':'The pickup request was recorded locally. Message delivery is not verified.'}\n${spoke?'Voice reminder requested: Stay where you are.':'Stay where you are in a safe, well-lit place.'}\nYour driver must confirm availability.`);
       })},
     ]);
   }
@@ -498,7 +519,7 @@ export default function App() {
           onLock={toggleLockMonitor} lockStatus={lockStatus} onCall={call} shakeSeconds={shakeSeconds} volumeAvailable={volumeGateAvailable()}
           onSms={openEmergencyComposer} notice={notice} />;
   } else {
-    screen = <Profile c={c} model={model} patch={patch} onFeature={setFeature} notice={notice}
+    screen = <Profile c={c} model={model} patch={patch} onChangeContacts={changeContacts} onFeature={setFeature} notice={notice}
       onCall={call} onChangeSafety={changeSafety} nativeAvailable={nativeReady()} nativeDetails={nativeDiagnostic()} appActive={appActive} motionAvailable={motionAvailable} motionStats={motionStats} onGetGPS={()=>currentPosition()} onLockMonitor={toggleLockMonitor} lockStatus={lockStatus} />;
   }
 

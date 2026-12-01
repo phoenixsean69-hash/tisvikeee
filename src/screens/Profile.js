@@ -18,7 +18,7 @@ function Person({ c, item, onDelete, onCall }) {
   </Card>;
 }
 
-export default function Profile({ c, model, patch, onFeature, notice, onCall, onChangeSafety, nativeAvailable, appActive, motionAvailable, motionStats, nativeDetails, onGetGPS, onLockMonitor, lockStatus }) {
+export default function Profile({ c, model, patch, onChangeContacts, onFeature, notice, onCall, onChangeSafety, nativeAvailable, appActive, motionAvailable, motionStats, nativeDetails, onGetGPS, onLockMonitor, lockStatus }) {
   const [adding, setAdding] = useState(false);
   const [kind, setKind] = useState('contact');
   const [name, setName] = useState('');
@@ -28,7 +28,7 @@ export default function Profile({ c, model, patch, onFeature, notice, onCall, on
   const emergencyContacts = model.contacts.filter(x => x.kind === 'contact');
   const drivers = model.contacts.filter(x => x.kind === 'driver');
 
-  function addContact() {
+  async function addContact() {
     const cleanPhone = normalizePhone(phone);
     if (name.trim().length < 2 || !cleanPhone) {
       notice('Check details', 'Enter a name and a phone number with 7-15 digits. Include the country code when possible.'); return;
@@ -36,14 +36,14 @@ export default function Profile({ c, model, patch, onFeature, notice, onCall, on
     if (model.contacts.length >= 12) { notice('Contact limit', 'You can save up to 12 people.'); return; }
     if (model.contacts.some(x => x.phone === cleanPhone)) { notice('Number already saved', 'That phone number is already in your contacts.'); return; }
     const contact = { id: `${Date.now()}-${Math.random().toString(36).slice(2,7)}`, name: name.trim(), phone: cleanPhone, kind };
-    patch({ contacts: [...model.contacts, contact] });
+    if (!(await onChangeContacts([...model.contacts, contact]))) return;
     setName(''); setPhone(''); setAdding(false);
     notice('Saved on this device', 'The contact will remain available after restarting Tisvike. It has not been uploaded or verified.');
   }
   function deleteContact(item) {
     Alert.alert('Remove contact?', `Remove ${item.name} from this device?`, [
       { text: 'Cancel', style: 'cancel' },
-      { text: 'Remove', style: 'destructive', onPress: () => patch({ contacts: model.contacts.filter(x => x.id !== item.id) }) },
+      { text: 'Remove', style: 'destructive', onPress: () => onChangeContacts(model.contacts.filter(x => x.id !== item.id)) },
     ]);
   }
   function saveAddresses() {
@@ -117,13 +117,13 @@ export default function Profile({ c, model, patch, onFeature, notice, onCall, on
         <View style={{marginTop:13}}>
           {lockStatus?.active ? <Action c={c} title="Stop lock-screen monitoring" tone="outline" height={69} onPress={()=>onLockMonitor('stop')}/> : <>
             <Action c={c} title="Test with screen locked (NO SMS)" tone="blue" height={77} onPress={()=>onLockMonitor('test')}/>
-            <Action c={c} title="Start REAL SMS + call monitor" tone="outline" height={77} onPress={()=>onLockMonitor('real')}/>
+            <Action c={c} title="Start REAL safety monitor" tone="outline" height={77} onPress={()=>onLockMonitor('real')}/>
           </>}
         </View>
       </Card>
       <Card c={c} style={{ marginTop: 10 }}>
         <SettingSwitch c={c} title="Motion test only - no SMS or calls" description="Try your voice check without contacting anyone" value={model.safety.testMotion} onValueChange={v => onChangeSafety('testMotion', v)} />
-        <SettingSwitch c={c} title="Enable automatic SOS" description="Opt in to calls and/or texts after the voice check" value={model.safety.enabled} onValueChange={v => onChangeSafety('enabled', v)} />
+        <SettingSwitch c={c} title="Enable automatic SOS" description="Native monitoring; opt in to calls and/or texts after the voice check" value={!!(lockStatus?.active&&!lockStatus?.testOnly)} onValueChange={v => onChangeSafety('enabled', v)} />
         <SettingSwitch c={c} title="Triple-shake detection" description="Hold volume down for 2 seconds, then shake three times within the 20-second arming window." value={model.safety.shake} onValueChange={v => onChangeSafety('shake', v)} />
         <SettingSwitch c={c} title="Gentle shake sensitivity" description="Lower motion threshold; may trigger from daily activity" value={model.safety.shakeSensitivity !== 'standard'} onValueChange={v => onChangeSafety('shakeSensitivity', v ? 'gentle' : 'standard')} />
         <SettingSwitch c={c} title="Possible fall detection" description="Free fall, impact and stillness heuristic" value={model.safety.fall} onValueChange={v => onChangeSafety('fall', v)} />
@@ -140,8 +140,8 @@ export default function Profile({ c, model, patch, onFeature, notice, onCall, on
       )) : <Label color={c.muted} size={13}>No safety requests logged yet.</Label>}
       <SectionLabel c={c} title="Appearance" />
       <Card c={c}>
-        <Label color={c.ink} size={15} weight="800">Dark navy / orange</Label>
-        <Label color={c.muted} size={12} style={{marginTop:6,lineHeight:18}}>Tisvike dark theme. Enable higher contrast for stronger borders and clearer secondary text.</Label>
+        <Label color={c.ink} size={15} weight="800">Blue / white / orange</Label>
+        <Label color={c.muted} size={12} style={{marginTop:6,lineHeight:18}}>Tisvike light theme. Enable higher contrast for stronger borders and clearer secondary text.</Label>
         <SettingSwitch c={c} title="Higher contrast" description="Stronger borders, clearer text" value={model.contrast} onValueChange={value => patch({ contrast: value })} />
       </Card>
       <SectionLabel c={c} title="Guidance" />

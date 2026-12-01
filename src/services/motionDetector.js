@@ -7,7 +7,7 @@
  * A low threshold increases false positives (including walking and handling).
  * Never use this without explicit opt-in and a cancellable countdown.
  */
-export function createMotionDetector({ onShake, onFall, sensitivity = 'gentle', shakeToken = () => 1 } = {}) {
+export function createMotionDetector({ onShake, onFall, sensitivity = 'gentle', shakeToken = () => 1, fallEnabled = () => true } = {}) {
   const gentle = sensitivity !== 'standard';
   const pulseThreshold = gentle ? 0.30 : 0.62; // g, high-pass acceleration
   const jerkThreshold = gentle ? 0.12 : 0.23; // g change since last sample
@@ -85,6 +85,7 @@ export function createMotionDetector({ onShake, onFall, sensitivity = 'gentle', 
 
     // Fall heuristic remains distinct from the lighter shake detector.
     // Sustained low g -> high impact -> 3 seconds of relative stillness.
+    if (!fallEnabled()) { resetFall(); return; }
     if (phase === 'idle') {
       if (g < 0.4) {
         if (!lowSince) lowSince = at;

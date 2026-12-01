@@ -30,9 +30,14 @@ object SafetyActions {
     val manager = if (Build.VERSION.SDK_INT >= 31) context.getSystemService(SmsManager::class.java)
       .createForSubscriptionId(subscriptionId) else SmsManager.getSmsManagerForSubscriptionId(subscriptionId)
     val segments = manager.divideMessage(text)
-    if (segments.size > 1) manager.sendMultipartTextMessage(to, null, segments, null, null)
-    else manager.sendTextMessage(to, null, text, null, null)
-    return "submitted_to_android_not_delivery_verified"
+    val id = SmsReceipts.create(context, segments.size)
+    val sent = ArrayList(segments.indices.map { SmsReceipts.intent(context, id, it, "sent") })
+    val delivered = ArrayList(segments.indices.map { SmsReceipts.intent(context, id, it, "delivered") })
+    try {
+      if (segments.size > 1) manager.sendMultipartTextMessage(to, null, segments, sent, delivered)
+      else manager.sendTextMessage(to, null, text, sent[0], delivered[0])
+    } catch (e: Exception) { SmsReceipts.failSubmission(context, id); throw e }
+    return "submitted_to_android_not_delivery_verified:$id"
   }
   fun placeCall(context: Context, raw: String): String {
     val to = sanitize(raw) ?: throw IllegalArgumentException("Invalid trusted contact number")

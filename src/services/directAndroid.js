@@ -41,16 +41,18 @@ export async function speakStayPut() {
   if (!nativeReady()) return false;
   try { await native.speakStayPut(); return true; } catch (_) { return false; }
 }
-export async function startLockMonitoring(contacts, {shake=true,fall=true,shakeSensitivity='gentle'}={}, testOnly=false) {
-  if (!nativeReady()) throw new Error('Native safety module missing from this APK.');
+export async function startLockMonitoring(contacts, {shake=true,fall=true,shakeSensitivity='gentle',automaticSms=true,automaticCall=false}={}, testOnly=false) {
+  if (!nativeReady() || typeof native.smsReceiptSnapshot!=='function') throw new Error('Install the new Safety Engine development APK first.');
   if (shake && !volumeGateAvailable()) throw new Error('Rebuild the Android APK before enabling shake monitoring.');
   const phoneNumbers=contacts.map(c=>normalizePhone(c.phone)).filter(Boolean);
   if (!testOnly && !phoneNumbers.length) throw new Error('Save one consenting emergency contact first.');
   if (!testOnly) {
-    const perms=await requestSafetyPermissions({sms:true,calls:true});
-    if (!perms.granted) throw new Error('Both direct SMS and call permissions are required for real lock-screen monitoring. You may need to allow them in Android Settings.');
+    if(!automaticSms&&!automaticCall) throw new Error('Choose at least one emergency action.');
+    const perms=await requestSafetyPermissions({sms:automaticSms,calls:automaticCall});
+    if (!perms.granted) throw new Error('Allow the selected emergency actions in Android Settings.');
   }
-  const loc=await Location.requestForegroundPermissionsAsync();
+  let loc=await Location.getForegroundPermissionsAsync();
+  if(loc.status!=='granted'&&loc.canAskAgain!==false) loc=await Location.requestForegroundPermissionsAsync();
   if (loc.status!=='granted') throw new Error('Location permission is required for lock-screen monitoring.');
   if (Platform.Version>=33) {
     const notify=await PermissionsAndroid.request(PermissionsAndroid.PERMISSIONS.POST_NOTIFICATIONS, {
@@ -58,7 +60,7 @@ export async function startLockMonitoring(contacts, {shake=true,fall=true,shakeS
     });
     if (notify!==PermissionsAndroid.RESULTS.GRANTED) throw new Error('Allow notifications so you can cancel the alert while the screen is locked.');
   }
-  return native.startLockMonitoring(phoneNumbers,!testOnly,!testOnly,shake,fall,shakeSensitivity,testOnly);
+  return native.startLockMonitoring(phoneNumbers,!testOnly&&automaticSms,!testOnly&&automaticCall,shake,fall,shakeSensitivity,testOnly);
 }
 export async function stopLockMonitoring() {
   if (!nativeReady()) throw new Error('Native module missing.');
@@ -84,3 +86,7 @@ export function shakeArmToken(){try{return volumeGateAvailable()?native.shakeArm
 export function consumeShakeArm(token){try{return volumeGateAvailable()&&native.consumeShakeArm(token)===true;}catch(_){return false;}}
 export function shakeArmSeconds(){try{return volumeGateAvailable()?native.shakeArmSeconds():0;}catch(_){return 0;}}
 export function clearShakeArm(){try{if(volumeGateAvailable()) native.clearShakeArm();}catch(_) {}}
+
+export async function smsReceiptSnapshot(){if(!native?.smsReceiptSnapshot)return null;return JSON.parse(await native.smsReceiptSnapshot());}
+export async function setSmsVoiceFeedback(value){if(!native?.setSmsVoiceFeedback)throw Error('New APK required');return native.setSmsVoiceFeedback(value);}
+export async function getSmsVoiceFeedback(){return native?.getSmsVoiceFeedback?await native.getSmsVoiceFeedback():false;}

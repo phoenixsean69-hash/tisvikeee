@@ -24,6 +24,9 @@ class TisvikeSafetyModule : Module() {
     Function("shakeArmSeconds") { VolumeShakeGate.seconds() }
     Function("clearShakeArm") { VolumeShakeGate.clear(); true }
 
+    AsyncFunction("smsReceiptSnapshot") { val context = appContext.reactContext ?: error("Android context unavailable"); SmsReceipts.snapshot(context) }
+    AsyncFunction("getSmsVoiceFeedback") { val context = appContext.reactContext ?: error("Android context unavailable"); context.getSharedPreferences("tisvike_voice_feedback", Context.MODE_PRIVATE).getBoolean("sms_voice", true) }
+    AsyncFunction("setSmsVoiceFeedback") { value: Boolean -> val context = appContext.reactContext ?: error("Android context unavailable"); context.getSharedPreferences("tisvike_voice_feedback", Context.MODE_PRIVATE).edit().putBoolean("sms_voice", value).commit() }
     AsyncFunction("sendDirectSms") { number: String, text: String ->
       val context = appContext.reactContext ?: error("Android context unavailable")
       SafetyActions.sendSms(context, number, text)
@@ -51,11 +54,11 @@ class TisvikeSafetyModule : Module() {
       val context = appContext.reactContext ?: error("Android context unavailable")
       val valid = numbers.mapNotNull { SafetyActions.sanitize(it) }.distinct().take(10)
       if (!testOnly && valid.isEmpty()) throw IllegalStateException("Save a consenting trusted emergency contact first")
-      if (!testOnly && (!sms || !calls)) throw IllegalStateException("Live lock-screen mode requires both SMS and calling approval")
+      if (!testOnly && !sms && !calls) throw IllegalStateException("Choose at least one approved emergency action")
       if (!shake && !fall) throw IllegalStateException("Enable shake or fall detection first")
-      if (!testOnly && context.checkSelfPermission(Manifest.permission.SEND_SMS) != PackageManager.PERMISSION_GRANTED)
+      if (!testOnly && sms && context.checkSelfPermission(Manifest.permission.SEND_SMS) != PackageManager.PERMISSION_GRANTED)
         throw SecurityException("Android has not allowed automatic SMS")
-      if (!testOnly && context.checkSelfPermission(Manifest.permission.CALL_PHONE) != PackageManager.PERMISSION_GRANTED)
+      if (!testOnly && calls && context.checkSelfPermission(Manifest.permission.CALL_PHONE) != PackageManager.PERMISSION_GRANTED)
         throw SecurityException("Android has not allowed automatic calls")
       val gps = context.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED ||
         context.checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
@@ -71,7 +74,7 @@ class TisvikeSafetyModule : Module() {
     }
     AsyncFunction("stopLockMonitoring") {
       val context = appContext.reactContext ?: error("Android context unavailable")
-      context.getSharedPreferences(SafetyMonitorService.PREFS, Context.MODE_PRIVATE).edit().putBoolean("armed", false).apply()
+      check(context.getSharedPreferences(SafetyMonitorService.PREFS, Context.MODE_PRIVATE).edit().putBoolean("armed", false).commit()) { "Could not disarm safety monitor" }
       VolumeShakeGate.disableNative()
       context.stopService(Intent(context, SafetyMonitorService::class.java))
       "monitor_stop_requested"
@@ -79,15 +82,17 @@ class TisvikeSafetyModule : Module() {
     AsyncFunction("updateLockContacts") { numbers: List<String> ->
       val context = appContext.reactContext ?: error("Android context unavailable")
       val valid = numbers.mapNotNull { SafetyActions.sanitize(it) }.distinct().take(10)
-      context.getSharedPreferences(SafetyMonitorService.PREFS, Context.MODE_PRIVATE).edit()
-        .putString("numbers", JSONArray(valid).toString()).apply()
+      val prefs=context.getSharedPreferences(SafetyMonitorService.PREFS, Context.MODE_PRIVATE)
+      check(!prefs.getBoolean("armed",false)) { "Stop native monitoring before editing contacts" }
+      check(prefs.edit().putString("numbers", JSONArray(valid).toString()).commit()) { "Contact synchronization failed" }
       valid.size
     }
     AsyncFunction("getLockMonitorStatus") {
       val context = appContext.reactContext ?: error("Android context unavailable")
       val prefs = context.getSharedPreferences(SafetyMonitorService.PREFS, Context.MODE_PRIVATE)
       val lastBeat = prefs.getLong("heartbeat", 0L)
-      val running = prefs.getBoolean("armed", false) && lastBeat > 0 && System.currentTimeMillis() - lastBeat < 12000
+      val age = android.os.SystemClock.elapsedRealtime() - lastBeat
+      val running = prefs.getBoolean("armed", false) && lastBeat > 0 && age in 0L..11999L
       mapOf("active" to running, "lastEvent" to (prefs.getString("lastEvent", "") ?: ""),
         "checking" to (running && prefs.getBoolean("checking", false)), "testOnly" to prefs.getBoolean("testOnly", false))
     }
