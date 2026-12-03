@@ -16,6 +16,10 @@ import SOS from './src/screens/SOS';
 import Profile from './src/screens/Profile';
 import Feature from './src/screens/Feature';
 import Tools from './src/screens/Tools';
+import {resolveRoute} from './src/navigation/workspaces';
+import useMobileAccount from './src/features/auth/useMobileAccount';
+import AccountPanel from './src/screens/AccountPanel';
+import {WorkspaceSettings, DriverHome, DriverRequests, Journeys} from './src/screens/Workspace';
 import { configureShakeGate, shakeArmToken, consumeShakeArm, shakeArmSeconds, volumeGateAvailable, clearShakeArm } from './src/services/directAndroid';
 import { Accelerometer } from 'expo-sensors';
 import { setAudioModeAsync, useAudioPlayer } from 'expo-audio';
@@ -30,6 +34,8 @@ export default function App() {
   const [hydrated, setHydrated] = useState(false);
   const [loadError, setLoadError] = useState(null);
   const [tab, setTab] = useState('home');
+  const [mode, setMode] = useState('user');
+  const mobileAccount = useMobileAccount();
   const [feature, setFeature] = useState(null);
   const [rideType, setRideType] = useState('trusted');
   const [position, setPosition] = useState(null); // Only retained in RAM, never persisted.
@@ -109,8 +115,18 @@ export default function App() {
     return () => clearTimeout(handle);
   }, [model, hydrated]);
 
-  useEffect(() => { scroll.current?.scrollTo({ y: 0, animated: false }); }, [tab, feature, !!model.trip]);
-  function navigate(next) { setTab(next); setFeature(null); }
+  useEffect(() => { scroll.current?.scrollTo({ y: 0, animated: false }); }, [tab, feature, mode, !!model.trip]);
+  function navigate(next) {
+    const destination=resolveRoute(mode, next);
+    // A personal ride always returns to the general user workspace.
+    if(next==='ride') setMode('user');
+    setTab(destination.tab); setFeature(null);
+  }
+  function switchWorkspace(next) {
+    if(next!=='user' && next!=='driver') return;
+    if(busy || alarmLocked.current || emergencyRunning.current || running.current || contactEditing.current) { notice('Finish current action','Complete the current action before switching workspaces.'); return; }
+    setMode(next); setTab('home'); setFeature(null);
+  }
   function openTool(next) { setTab('profile'); setFeature(next); }
   function ride(trusted) { setRideType(trusted ? 'trusted' : 'other'); navigate('ride'); }
   useEffect(() => {
@@ -120,7 +136,7 @@ export default function App() {
       return false;
     });
     return () => sub.remove();
-  }, [tab, feature]);
+  }, [tab, feature, mode]);
 
   async function execute(work) {
     if (running.current) return;
@@ -496,7 +512,13 @@ export default function App() {
   );
 
   let screen;
-  if (tab === 'home') {
+  if (tab === 'home' && mode === 'driver') {
+    screen = <DriverHome c={c} onNavigate={navigate} onTool={openTool} onSwitch={switchWorkspace} account={mobileAccount} />;
+  } else if (tab === 'requests' && mode === 'driver') {
+    screen = <DriverRequests c={c} onProfile={()=>navigate('profile')} />;
+  } else if (tab === 'trips') {
+    screen = <Journeys c={c} mode={mode} model={model} onRide={()=>ride(true)} onSwitch={switchWorkspace} />;
+  } else if (tab === 'home') {
     screen = <Home c={c} trip={model.trip} onTool={openTool} onRide={() => ride(true)} onTrusted={() => ride(true)}
       onSOS={() => navigate('sos')} onContacts={() => navigate('profile')} onCheckIn={checkIn} />;
   } else if (tab === 'ride') {
@@ -520,8 +542,8 @@ export default function App() {
           onLock={toggleLockMonitor} lockStatus={lockStatus} onCall={call} shakeSeconds={shakeSeconds} volumeAvailable={volumeGateAvailable()}
           onSms={openEmergencyComposer} notice={notice} />;
   } else {
-    screen = <Profile c={c} model={model} patch={patch} onChangeContacts={changeContacts} onFeature={setFeature} notice={notice}
-      onCall={call} onChangeSafety={changeSafety} nativeAvailable={nativeReady()} nativeDetails={nativeDiagnostic()} appActive={appActive} motionAvailable={motionAvailable} motionStats={motionStats} onGetGPS={()=>currentPosition()} onLockMonitor={toggleLockMonitor} lockStatus={lockStatus} />;
+    screen = <><WorkspaceSettings c={c} mode={mode} onSwitch={switchWorkspace} /><AccountPanel c={c} account={mobileAccount} /><Profile c={c} model={model} patch={patch} onChangeContacts={changeContacts} onFeature={setFeature} notice={notice}
+      onCall={call} onChangeSafety={changeSafety} nativeAvailable={nativeReady()} nativeDetails={nativeDiagnostic()} appActive={appActive} motionAvailable={motionAvailable} motionStats={motionStats} onGetGPS={()=>currentPosition()} onLockMonitor={toggleLockMonitor} lockStatus={lockStatus} /></>;
   }
 
   return (
@@ -542,7 +564,7 @@ export default function App() {
           {screen}
         </ScrollView>
         <View style={{ alignSelf: 'center', width: '100%', maxWidth: 500 }}>
-          <BottomNav c={c} active={tab} onSelect={navigate} />
+          <BottomNav c={c} active={tab} mode={mode} onSelect={navigate} />
         </View>
       </KeyboardAvoidingView>
       <Modal visible={!!alarm} transparent animationType="fade" onRequestClose={cancelAlert}>
