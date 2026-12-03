@@ -45,6 +45,7 @@ class SafetyMonitorService : Service(), SensorEventListener, LocationListener {
   private var wakeLock: PowerManager.WakeLock? = null
   private var listening = false
   private var pending = false
+  private var netCoreEvent: Incident? = null
   private var voice: MediaPlayer? = null
   private var mostRecentLocation: Location? = null
   private val gravity = FloatArray(3)
@@ -182,6 +183,7 @@ class SafetyMonitorService : Service(), SensorEventListener, LocationListener {
   private fun beginCheck(reason: String) {
     if (pending || !prefs.getBoolean("armed", false)) return
     if (!cancellationAvailable()) { prefs.edit().putBoolean("armed",false).apply(); stopSelf(); return }
+    netCoreEvent = if (prefs.getBoolean("testOnly",false)) null else NetCoreJournal.event("native_motion").also { NetCoreJournal.begin(this,it) }
     pending = true
     alarmReason = reason
     prefs.edit().putBoolean("checking", true).putString("lastEvent", "$reason check: waiting 15 seconds").apply()
@@ -192,6 +194,7 @@ class SafetyMonitorService : Service(), SensorEventListener, LocationListener {
     handler.postDelayed(timeout, 15000L)
   }
   private fun cancelCheck() {
+    netCoreEvent?.let { NetCoreJournal.cancel(this,it) }; netCoreEvent = null
     pending = false
     handler.removeCallbacks(timeout)
     stopVoice()
@@ -216,6 +219,7 @@ class SafetyMonitorService : Service(), SensorEventListener, LocationListener {
     stopVoice()
     notificationManager.cancel(ALERT_ID)
     if (prefs.getBoolean("testOnly", false)) {
+      netCoreEvent?.let { NetCoreJournal.cancel(this,it) }; netCoreEvent = null
       prefs.edit().putString("lastEvent", "LOCK TEST complete: $alarmReason; no SMS or calls were made").apply()
       notificationManager.notify(ALERT_ID, notificationBuilder(ALERT_CHANNEL)
         .setSmallIcon(android.R.drawable.ic_dialog_info).setContentTitle("Lock-screen motion test finished")
@@ -232,22 +236,18 @@ class SafetyMonitorService : Service(), SensorEventListener, LocationListener {
       val recorded = java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'",java.util.Locale.US).apply { timeZone=java.util.TimeZone.getTimeZone("UTC") }.format(java.util.Date(loc.time))
       "Please come pick me up. $freshness: $pair. https://www.google.com/maps/search/?api=1&query=${loc.latitude},${loc.longitude}. Recorded: $recorded; age: ${age}s; accuracy: $accuracy. - Tisvike SOS"
     } else "Please come pick me up, I'm at an unknown location (GPS unavailable). Please call me now. - Tisvike SOS"
-    val problems = mutableListOf<String>()
-    var queued = 0
-    // Dispatch sequence is intentional: SMS FIRST to each consenting contact, then CALL.
-    if (prefs.getBoolean("sms", false)) for (number in numbers) {
-      try { SafetyActions.sendSms(this, number, where); queued++ }
-      catch (e: Exception) { problems.add("SMS: ${e.message}") }
-    }
-    var calling = "not requested"
-    if (prefs.getBoolean("calls", false)) {
-      calling = "blocked or failed"
-      for (number in numbers) {
-        try { SafetyActions.placeCall(this, number); calling = "call requested"; break }
-        catch (e: Exception) { problems.add("Call: ${e.message}") }
-      }
-    }
-    val status = "SMS requests: $queued; $calling. ${problems.joinToString("; ")}".take(250)
+    val event = netCoreEvent
+    netCoreEvent = null
+    val sms = prefs.getBoolean("sms",false); val calls = prefs.getBoolean("calls",false)
+    val outcome = if(event != null && numbers.isNotEmpty() && (sms || calls)) NetCoreJournal.dispatch(this,event,numbers,where,sms,calls) {
+      prefs.getBoolean("armed",false) && !prefs.getBoolean("testOnly",false) && cancellationAvailable() &&
+        contactNumbers()==numbers && prefs.getBoolean("sms",false)==sms && prefs.getBoolean("calls",false)==calls
+    } else null
+    if(outcome==null && event!=null) NetCoreJournal.interrupt(this,event)
+    val queued = outcome?.submitted?.size ?: 0
+    val calling = if(outcome?.callIndex!=null) "call requested" else if(calls) "not confirmed; review" else "not requested"
+    val status = "SMS requests: $queued; $calling. Incident: ${outcome?.state ?: "review_required"}. SMS failures: ${outcome?.failed?.size ?: 0}." +
+      if(outcome?.journalDegraded==true) " Journal unavailable; history may be incomplete." else ""
     prefs.edit().putString("lastEvent", status).apply()
     val update = notificationBuilder(ALERT_CHANNEL)
       .setSmallIcon(android.R.drawable.ic_dialog_info)
@@ -326,6 +326,7 @@ class SafetyMonitorService : Service(), SensorEventListener, LocationListener {
   private fun resetFall() { fallPhase = 0; phaseAt = 0; lowSince = 0; stillSince = 0 }
   override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) {}
   override fun onDestroy() {
+    netCoreEvent?.let { NetCoreJournal.interrupt(this,it) }; netCoreEvent = null
     listening = false
     VolumeShakeGate.disableNative()
     handler.removeCallbacks(heartbeat)

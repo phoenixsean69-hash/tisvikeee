@@ -22,6 +22,7 @@ import { setAudioModeAsync, useAudioPlayer } from 'expo-audio';
 import { createMotionDetector } from './src/services/motionDetector';
 import { nativeReady, nativeDiagnostic, requestSafetyPermissions, sendDirectSms,
   speakStayPut, startLockMonitoring, stopLockMonitoring, getLockMonitorStatus, updateLockContacts } from './src/services/directAndroid';
+import { dispatchEmergency } from './src/services/directAndroid';
 import { runEmergency, fallbackSms, driverPickupMessage } from './src/services/autoSafety';
 
 export default function App() {
@@ -263,9 +264,9 @@ export default function App() {
     if (emergencyRunning.current) { notice('Safety action in progress','An emergency action is already being attempted.'); return; }
     emergencyRunning.current=true;
     try {
-      const result = await runEmergency({ contacts: emergencyContacts, automaticSms: approved ? approved.sms : manual || model.safety.automaticSms, automaticCall: approved ? approved.calls : manual || model.safety.automaticCall, reason });
+      const result = await runEmergency({ contacts: emergencyContacts, automaticSms: approved ? approved.sms : manual || model.safety.automaticSms, automaticCall: approved ? approved.calls : manual || model.safety.automaticCall, reason, dispatch: dispatchEmergency });
       const summary = `${result.submitted.length} SMS requests submitted; ${result.failed.length} failed. ` +
-        `Call status: ${result.call}. Android acceptance is NOT proof of SMS delivery or an answered call.`;
+        `Call status: ${result.call}. Incident: ${result.incidentState || "unknown"}. Android acceptance is NOT proof of SMS delivery or an answered call.` + (result.journalDegraded ? " Emergency journal unavailable; history may be incomplete." : "");
       patch({ safetyEvents: [{ at: new Date().toISOString(), reason, result: summary }, ...model.safetyEvents].slice(0, 15) });
       notice(result.failed.length ? 'Check alert failures' : 'Safety actions attempted', summary +
         (result.failed.length ? `\n${result.failed.join('\n')}` : '') +

@@ -16,7 +16,8 @@
     "test:emergency": "node scripts/test-emergency.js",
     "test:flows": "node scripts/test-v34.js",
     "test:relay": "node relay/test-relay.cjs",
-    "test:batch1": "node scripts/test-batch1.cjs"
+    "test:batch1": "node scripts/test-batch1.cjs",
+    "test:netcore": "node scripts/test-netcore.cjs"
   },
   "dependencies": {
     "@react-native-async-storage/async-storage": "2.2.0",

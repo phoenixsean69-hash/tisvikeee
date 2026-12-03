@@ -24,6 +24,16 @@ class TisvikeSafetyModule : Module() {
     Function("shakeArmSeconds") { VolumeShakeGate.seconds() }
     Function("clearShakeArm") { VolumeShakeGate.clear(); true }
 
+    AsyncFunction("netCoreSnapshot") { val context=appContext.reactContext ?: error("Android context unavailable"); NetCoreJournal.snapshot(context) }
+    AsyncFunction("netCoreNetwork") { val context=appContext.reactContext ?: error("Android context unavailable"); NetCoreJournal.network(context) }
+    AsyncFunction("dispatchEmergency") { numbers: List<String>, text: String, sms: Boolean, calls: Boolean ->
+      val context=appContext.reactContext ?: error("Android context unavailable")
+      val valid=numbers.map { SafetyActions.sanitize(it) ?: error("Invalid trusted contact") }
+      require(valid.size in 1..10 && valid.distinct().size==valid.size && (sms || calls) && text.isNotBlank())
+      val event=NetCoreJournal.event("manual_sos")
+      val result=NetCoreJournal.dispatch(context,event,valid,text,sms,calls) { true }
+      mapOf("id" to event.id,"state" to result.state,"submitted" to result.submitted,"failed" to result.failed,"callIndex" to (result.callIndex ?: -1),"callFailed" to result.callFailed,"journalDegraded" to result.journalDegraded)
+    }
     AsyncFunction("smsReceiptSnapshot") { val context = appContext.reactContext ?: error("Android context unavailable"); SmsReceipts.snapshot(context) }
     AsyncFunction("getSmsVoiceFeedback") { val context = appContext.reactContext ?: error("Android context unavailable"); context.getSharedPreferences("tisvike_voice_feedback", Context.MODE_PRIVATE).getBoolean("sms_voice", true) }
     AsyncFunction("setSmsVoiceFeedback") { value: Boolean -> val context = appContext.reactContext ?: error("Android context unavailable"); context.getSharedPreferences("tisvike_voice_feedback", Context.MODE_PRIVATE).edit().putBoolean("sms_voice", value).commit() }

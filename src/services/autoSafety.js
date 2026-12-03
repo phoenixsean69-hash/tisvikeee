@@ -28,13 +28,17 @@ export function driverPickupMessage(place, location) {
  * After missed check-in: SMS FIRST, then attempt a CALL. No claim of delivery/answer.
  * Direct Android may reject permission. The caller must inspect result failures.
  */
-export async function runEmergency({ contacts, automaticSms = true, automaticCall = true, reason = 'SOS' }) {
+export async function runEmergency({ contacts, automaticSms = true, automaticCall = true, reason = 'SOS', dispatch = null }) {
   if (!contacts?.length) throw new Error('Save a consenting emergency contact first.');
   if (!automaticSms && !automaticCall) throw new Error('No emergency actions are enabled.');
   if (!nativeReady()) throw new Error('The native safety module is not linked into this Android APK.');
   let location = null;
   try { location = await currentPosition({ quick: true }); } catch (_) { }
   const body = pickupSosMessage(location);
+  if(dispatch){
+    const r=await dispatch(contacts.map(c=>c.phone),body,automaticSms,automaticCall);
+    return {submitted:r.submitted.map(i=>contacts[i].name),failed:r.failed.map(i=>contacts[i].name+': failed or outcome uncertain'),call:r.callIndex>=0?'attempted: '+contacts[r.callIndex].name:r.callFailed?'failed or uncertain':'not_requested',locationIncluded:!!location,incidentState:r.state,journalDegraded:r.journalDegraded,incidentId:r.id};
+  }
   const result = { submitted: [], failed: [], call: 'not_requested', locationIncluded: !!location };
   if (automaticSms) {
     for (const c of contacts) {

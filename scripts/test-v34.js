@@ -30,7 +30,9 @@ assert(safety.driverPickupMessage({label:'Home',lat:-17.8,lon:31.03}, {coords:{l
  assert.deepEqual(trace,['SMS:+263771234567','CALL:+263771234567']);
  assert.equal(result.submitted.length,1);
  const service=file('modules/tisvike-safety/android/src/main/java/expo/modules/tisvikesafety/SafetyMonitorService.kt');
- assert(service.indexOf('SafetyActions.sendSms(this') < service.indexOf('SafetyActions.placeCall(this'), 'Native must submit SMS before call');
+ const engine=file('modules/tisvike-safety/android/src/main/java/expo/modules/tisvikesafety/IncidentCore.kt');
+  assert(service.includes('NetCoreJournal.dispatch(this,event,numbers,where,sms,calls)'));
+  assert(engine.indexOf('if (sms) for')>=0 && engine.indexOf('if (sms) for') < engine.indexOf('if (calls) for'), 'Native dispatcher must submit SMS before call');
  assert(service.includes('ACTION_CANCEL'));
  assert(service.includes('setVisibility(Notification.VISIBILITY_PUBLIC)'));
  assert(service.includes('PARTIAL_WAKE_LOCK'));

@@ -1,0 +1,20 @@
+'use strict';
+const fs=require('node:fs'),path=require('node:path'),vm=require('node:vm'),assert=require('node:assert/strict');
+const root=path.resolve(__dirname,'..'),read=p=>fs.readFileSync(path.join(root,p),'utf8');
+const native='modules/tisvike-safety/android/src/main/java/expo/modules/tisvikesafety/';
+const source=read('src/services/autoSafety.js').replace(/^import .*?;\s*$/gm,'').replace(/\bexport\s+/g,'');
+const api=vm.runInNewContext(source+'\n({runEmergency})',{nativeReady:()=>true,currentPosition:async()=>null,locationLink:()=>'',openSms:()=>{},sendDirectSms:()=>{throw Error('Legacy path must not run');},placeDirectCall:()=>{throw Error('Legacy path must not run');}});
+(async()=>{
+ const contacts=[{name:'Test A',phone:'+263771111111'},{name:'Test B',phone:'+263772222222'}];let invoked=0;
+ const r=await api.runEmergency({contacts,automaticSms:true,automaticCall:true,dispatch:async(n,text,sms,calls)=>{invoked++;assert.equal(n.length,2);assert(text.includes('GPS unavailable'));assert(sms&&calls);return {id:'test',state:'review_required',submitted:[0],failed:[1],callIndex:0,callFailed:false,journalDegraded:false};}});
+ assert.equal(invoked,1);assert.equal(r.submitted[0],'Test A');assert(r.failed[0].includes('Test B'));assert.equal(r.call,'attempted: Test A');assert.equal(r.incidentState,'review_required');
+ await assert.rejects(api.runEmergency({contacts,dispatch:async()=>{throw Error('New APK required');}}),/New APK required/);
+ assert(read('App.js').includes('dispatch: dispatchEmergency'));
+ assert(read(native+'SafetyMonitorService.kt').includes('NetCoreJournal.dispatch(this,event,numbers,where,sms,calls)'));
+ assert(read(native+'SafetyMonitorService.kt').includes('NetCoreJournal.cancel(this,it)'));
+ assert(read(native+'TisvikeSafetyModule.kt').includes('AsyncFunction("dispatchEmergency")'));
+ assert(read(native+'NetCoreJournal.kt').includes('NET_CAPABILITY_VALIDATED'));
+ assert(read('src/screens/Tools.js').includes('if(!n.validated)'));
+ assert(read('src/screens/SOS.js').includes('height={65} onPress={onSOS}'));
+ console.log('PASS: production dispatch adapter, failure propagation, native journal wiring and Waze gate (source checks; not Android runtime tests)');
+})().catch(e=>{console.error(e);process.exitCode=1;});

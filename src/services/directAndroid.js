@@ -90,3 +90,12 @@ export function clearShakeArm(){try{if(volumeGateAvailable()) native.clearShakeA
 export async function smsReceiptSnapshot(){if(!native?.smsReceiptSnapshot)return null;return JSON.parse(await native.smsReceiptSnapshot());}
 export async function setSmsVoiceFeedback(value){if(!native?.setSmsVoiceFeedback)throw Error('New APK required');return native.setSmsVoiceFeedback(value);}
 export async function getSmsVoiceFeedback(){return native?.getSmsVoiceFeedback?await native.getSmsVoiceFeedback():false;}
+
+// Native incident bridge. An outdated APK must not silently bypass journaling.
+export async function dispatchEmergency(numbers,text,sms,calls){
+  if(typeof native?.dispatchEmergency!=='function')throw Error('Install the Batch 1B Android APK before using automatic SOS. Manual dialer and SMS composer remain available.');
+  const valid=numbers.map(normalizePhone);if(valid.some(x=>!x)||new Set(valid).size!==valid.length)throw Error('Check saved emergency contact numbers.');
+  return native.dispatchEmergency(valid,text,sms,calls);
+}
+export async function netCoreSnapshot(){if(typeof native?.netCoreSnapshot!=='function')throw Error('Batch 1B APK required.');return JSON.parse(await native.netCoreSnapshot());}
+export async function netCoreNetwork(){if(typeof native?.netCoreNetwork!=='function')throw Error('Batch 1B APK required.');return native.netCoreNetwork();}
