@@ -60,7 +60,8 @@
           "microphonePermission": "Allow Tisvike to recognize a command when you tap its microphone.",
           "speechRecognitionPermission": "Allow Tisvike to recognize your spoken commands."
         }
-      ]
+      ],
+      "expo-font"
     ]
   }
 }

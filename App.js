@@ -26,7 +26,8 @@ import {Journeys} from './src/screens/Workspace';
 import RolePanel from './src/screens/RolePanel';
 import useMobileRole from './src/features/auth/useMobileRole';
 import {accountRoute} from './src/features/auth/profile-core';
-import {DriverDashboard, DriverRideFlow, DriverTripHistory} from './src/features/driver/DriverScreens';
+import {DriverDashboard, DriverRideFlow, DriverTripHistory, DriverEarnings, DriverProfile} from './src/features/driver/DriverScreens';
+import {DriverHeader,DriverBottomNav,DriverFontGate} from './src/features/driver/DriverUI';
 import {INITIAL_DRIVER_DEMO, reduceDriverDemo} from './src/features/driver/demo-state';
 import { configureShakeGate, shakeArmToken, consumeShakeArm, shakeArmSeconds, volumeGateAvailable, clearShakeArm } from './src/services/directAndroid';
 import { Accelerometer } from 'expo-sensors';
@@ -533,6 +534,8 @@ export default function App() {
     screen = <DriverDashboard c={c} onNavigate={navigate} onTool={openTool} account={mobileAccount} demo={driverDemo} onEvent={driverEvent} />;
   } else if (shownTab === 'requests' && mode === 'driver') {
     screen = <DriverRideFlow c={c} demo={driverDemo} onEvent={driverEvent} onNavigate={navigate} />;
+  } else if (shownTab === 'earnings' && mode === 'driver') {
+    screen = <DriverEarnings c={c} />;
   } else if (shownTab === 'trips') {
     screen = mode==='driver'
       ? <DriverTripHistory c={c} demo={driverDemo} onEvent={driverEvent} onNavigate={navigate} />
@@ -566,29 +569,30 @@ export default function App() {
     screen = <>{mode!=='guest'?<><AccountPanel c={c} account={mobileAccount} /><RolePanel key={mobileAccount.user?.id||'guest'} c={c} account={mobileAccount} role={mobileRole}/></>:null}<Profile c={c} model={model} patch={patch} onChangeContacts={changeContacts} onFeature={setFeature} notice={notice}
       onCall={call} onChangeSafety={changeSafety} nativeAvailable={nativeReady()} nativeDetails={nativeDiagnostic()} appActive={appActive} motionAvailable={motionAvailable} motionStats={motionStats} onGetGPS={()=>currentPosition()} onLockMonitor={toggleLockMonitor} lockStatus={lockStatus} /></>;
   }
+  if(mode==='driver'&&shownTab==='profile'&&!feature){screen=<DriverProfile key={mobileAccount.user.id} c={c} account={mobileAccount} onTool={openTool} onNavigate={navigate}>{screen}</DriverProfile>;}
 
   return (
     <View style={{ flex: 1, backgroundColor: c.canvas }}>
       <StatusBar barStyle="dark-content" backgroundColor={c.canvas} />
       {!showAuth?<View style={[styles.appTop, { paddingTop: Platform.OS === 'android' ? (StatusBar.currentHeight || 18) + 9 : 55, borderBottomColor: c.border, backgroundColor: c.canvas }]}>
-        <View style={styles.topInside}>
+        {mode==='driver'?<DriverHeader back={shownTab!=='home'} registration={feature==='vehicle-registration'} onBack={()=>navigate('home')} onHome={()=>navigate('home')} onSOS={()=>navigate('sos')} safetyActive={!!(model.safety.enabled||lockStatus.active)}/>:<View style={styles.topInside}>
           <Brand c={c} onPress={() => navigate('home')} />
           <View style={{ alignItems: 'flex-end' }}>
             <Label color={model.safety.enabled ? c.red : c.orange} size={11} weight="900">{lockStatus.active?(lockStatus.testOnly?'LOCK TEST ONLY':'LOCK MONITOR ON'):model.safety.testMotion&&appActive&&motionAvailable?'MOTION TEST ON':model.safety.enabled&&appActive&&motionAvailable?'SOS MONITOR ON':'SAFETY TOOLS'}</Label>
             <Label color={c.muted} size={10}>{busy?'Working...':shakeSeconds>0?`Shake armed: ${shakeSeconds}s`:lockStatus.active?'Native service active':(model.safety.testMotion||model.safety.enabled)?'Hold volume down to arm shake':'Not monitoring'}</Label>
           </View>
-        </View>
+        </View>}
       </View>:null}
       <KeyboardAvoidingView style={{ flex: 1, paddingTop:showAuth?(Platform.OS==='android'?(StatusBar.currentHeight||18)+8:54):0 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <ScrollView ref={scroll} style={{ flex: 1 }} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}
-          contentContainerStyle={{ paddingBottom: 30, paddingTop: 20, paddingHorizontal: 18, width: '100%', maxWidth: 500, alignSelf: 'center' }}>
+          contentContainerStyle={{ paddingBottom: mode==='driver'?14:30, paddingTop: mode==='driver'?8:20, paddingHorizontal: mode==='driver'?9:18, ...(mode==='driver'?{flexGrow:1}:{}), width: '100%', maxWidth: 500, alignSelf: 'center' }}>
           {mode==='guest'&&!showAuth?<Action c={c} title="Back to sign in" tone="outline" icon="back" onPress={()=>navigate('home')}/>:null}
           {mobileAccount.status==='cached'&&mode!=='guest'?<View style={{borderColor:c.border,borderWidth:1,borderRadius:9,padding:10,marginBottom:12}}><Label color={c.muted} size={12} weight="700">Saved account - online services need a connection</Label></View>:null}
-          {screen}
+          {mode==='driver'&&shownTab!=='sos'?<DriverFontGate>{screen}</DriverFontGate>:screen}
           {__DEV__&&mode==='user'&&mobileAccount.user?.id&&model.trip?<JourneySharing key={mobileAccount.user.id+':'+model.trip.startedAt} c={c} contacts={emergencyContacts} visible={shownTab==='ride'} showShortcut={shownTab!=='sos'} onOpen={()=>navigate('ride')} notice={notice}/>:null}
         </ScrollView>
         {mode!=='guest'?<View style={{ alignSelf: 'center', width: '100%', maxWidth: 500 }}>
-          <BottomNav c={c} active={shownTab} mode={mode} onSelect={navigate} />
+          {mode==='driver'?(shownTab==='home'||shownTab==='trips'||shownTab==='earnings'||shownTab==='sos'?<DriverBottomNav active={shownTab} onSelect={navigate}/>:null):<BottomNav c={c} active={shownTab} mode={mode} onSelect={navigate} />}
         </View>:null}
       </KeyboardAvoidingView>
       <Modal visible={!!alarm} transparent animationType="fade" onRequestClose={cancelAlert}>

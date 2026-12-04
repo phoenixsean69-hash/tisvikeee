@@ -4,7 +4,7 @@ export const USER_TABS = [
   {id:'profile',label:'Profile',icon:'user'},
 ];
 export const DRIVER_TABS = [
-  {id:'home',label:'Home',icon:'home'}, {id:'requests',label:'Requests',icon:'message'},
+  {id:'home',label:'Home',icon:'home'}, {id:'requests',label:'Requests',icon:'message'}, {id:'earnings',label:'Earnings',icon:'info'},
   {id:'sos',label:'Safe Now',icon:'shield'}, {id:'trips',label:'Trips',icon:'route'},
   {id:'profile',label:'Profile',icon:'user'},
 ];

@@ -1,0 +1,4 @@
+# Driver UI
+Reference: four supplied Tisvike Driver screens. Native React Native layout; no screenshot used as UI.
+Dashboard, requests, profile and registration restyled. The account name and role use the existing authenticated workspace. The 12-field / five-identity-photo / six-page PDF contract is unchanged; vehicle fields appear first.
+Registry V0.11 has vehicle, plate, vehicleClass, vehicleColor and pickupPointId, not vehicle year or exterior photos. Staff import and accept the PDF; no automatic submission. No authorized account-to-driver registry link, final verification flag, live dispatch, trip earnings, or exterior vehicle photo fields exist in the inspected contract. No fake values or claims; available ride flow remains a labelled development rehearsal. Safe Now remains a navigation item. No Appwrite change or new dependency.
