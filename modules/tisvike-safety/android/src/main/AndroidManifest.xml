@@ -7,6 +7,10 @@
   <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
   <queries><intent><action android:name="android.intent.action.TTS_SERVICE" /></intent></queries>
   <application>
+    <receiver android:name="expo.modules.tisvikesafety.SafeNowWidget" android:exported="true" android:label="Tisvike Safe Now">
+      <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+      <meta-data android:name="android.appwidget.provider" android:resource="@xml/tisvike_safe_now_widget_info" />
+    </receiver>
     <receiver android:name="expo.modules.tisvikesafety.SmsReceiptReceiver" android:exported="false" />
     <service
       android:name="expo.modules.tisvikesafety.SafetyMonitorService"

@@ -22,7 +22,10 @@
     "test:m02": "node scripts/test-m02.cjs",
     "test:m03": "node scripts/test-m03.cjs",
     "test:m04": "node scripts/test-m04.cjs",
-    "test:m04b": "node scripts/test-m04b.cjs"
+    "test:m04b": "node scripts/test-m04b.cjs",
+    "test:m04d": "node scripts/test-m04d.cjs",
+    "test:m05a": "node scripts/test-m05a.cjs",
+    "test:unified": "node scripts/test-unified.cjs"
   },
   "dependencies": {
     "@react-native-async-storage/async-storage": "2.2.0",
@@ -30,10 +33,14 @@
     "expo-audio": "~58.0.12",
     "expo-dev-client": "~58.0.21",
     "expo-file-system": "~58.0.16",
+    "expo-image-picker": "~58.0.10",
     "expo-location": "~58.0.22",
     "expo-modules-core": "~58.1.0",
     "expo-sensors": "~58.0.5",
+    "expo-sharing": "~58.0.24",
     "expo-sms": "~58.0.3",
+    "expo-speech-recognition": "58.1.1",
+    "pdf-lib": "1.17.1",
     "react": "19.3.0",
     "react-native": "0.88.1",
     "react-native-appwrite": "^3.5.2",

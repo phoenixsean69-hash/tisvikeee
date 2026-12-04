@@ -1,0 +1,22 @@
+'use strict';
+const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict');
+const read=p=>fs.readFileSync(path.join(__dirname,'..',p),'utf8');
+const d='src/features/driver/';
+const clean=s=>s.replace(/^import .*?;\s*$/gm,'').replace(/\bexport\s+/g,'');
+// Load these ESM helpers in this Node realm; pdf-lib uses instanceof Array/Uint8Array.
+const loadSameRealm=(source,bindings,expression)=>new Function(...Object.keys(bindings),'\"use strict\";\n'+clean(source)+'\nreturn ('+expression+');')(...Object.values(bindings));
+const core=loadSameRealm(read(d+'registration-core.js'),{},'{FIELDS,EVIDENCE,CLASSES,normalizeRegistration,evidenceComplete,registrationLines}');
+const input={displayName:'Farai Chikuni',region:'Bindura',contact:'+263771234567',nationalIdRef:'SPECIMEN-NID-018',licenceNumber:'SPECIMEN-DL-018',licenceClass:'Class 4',licenceExpiry:'2099-06-30',vehicle:'Toyota Ractis',vehicleColor:'White',vehicleClass:'Hatchback',plate:'afd 5938',pickupPoint:'Crumlin'};
+assert.equal(core.normalizeRegistration(input).plate,'AFD 5938');assert.equal(core.registrationLines(core.normalizeRegistration(input)).length,12);
+for(const fields of [{contact:'0000000000'},{licenceExpiry:'2099-02-30'},{vehicleClass:'invalid'},{nationalIdRef:''},{pickupPoint:''}])assert.throws(()=>core.normalizeRegistration({...input,...fields}));
+const images=Object.fromEntries(core.EVIDENCE.map(([k],i)=>[k,{base64:'/9j/'+String(i).repeat(120)}]));assert(core.evidenceComplete(images));assert(!core.evidenceComplete({...images,LICENCE_FRONT:images.LICENCE_BACK}));assert(!core.evidenceComplete({...images,LICENCE_FRONT:null}));
+const pages=[];const fakeDoc={embedFont:async()=>({widthOfTextAtSize:()=>100}),addPage:(size)=>{assert(size instanceof Array,'PDF page dimensions must be a same-realm Array');assert.deepEqual(size,[595,842]);const p={text:[],images:0,drawText(s){this.text.push(s)},drawRectangle(){},drawImage(){this.images++}};pages.push(p);return p;},embedJpg:async()=>({width:500,height:300}),save:async()=>new Uint8Array(100)};
+const loadPdf=(lib)=>loadSameRealm(read(d+'registration-pdf.js'),{...core,...lib},'makeRegistrationPdf');
+(async()=>{
+ const pdf=loadPdf({PDFDocument:{create:async()=>fakeDoc},StandardFonts:{},rgb:()=>0});await pdf(input,images);assert.equal(pages.length,6);assert.equal(pages[0].images,0);for(let i=0;i<5;i++){assert(pages[i+1].text.includes('Evidence type: '+core.EVIDENCE[i][0]));assert.equal(pages[i+1].images,1);}for(const line of core.registrationLines(core.normalizeRegistration(input)))assert(pages[0].text.includes(line));
+ const app=read('App.js'),driver=read(d+'DriverScreens.js'),tools=read('src/screens/Tools.js'),reg=read(d+'RegisterVehicle.js');
+ assert(app.includes("feature==='vehicle-registration'&&mode==='driver'"));assert(app.includes('safe-now'));assert(app.includes('dispatch: dispatchEmergency'));assert(app.includes('visible={!!alarm}'));assert(driver.includes('Register My Vehicle'));for(const t of ['Incoming ride request','Heading to pickup','Active journey'])assert(driver.includes(t));assert(tools.includes('<VoiceMic'));assert(tools.includes('<VolumeCall'));assert(tools.includes('<IncidentReport'));assert(reg.includes('No application is submitted automatically'));assert(!/AsyncStorage|setKey\(/.test(reg));
+ const native='modules/tisvike-safety/android/src/main/';const volume=read(native+'java/expo/modules/tisvikesafety/VolumeCallGate.kt');const widget=read(native+'java/expo/modules/tisvikesafety/SafeNowWidget.kt');assert(volume.includes('number = null // Consume before dispatch'));assert(volume.includes('if (test)'));assert(volume.includes('isKeyguardLocked'));assert(widget.includes('PendingIntent.FLAG_IMMUTABLE'));assert(!widget.includes('placeCall'));assert(read('plugins/withVolumeShakeGate.js').includes('VolumeCallGate.trigger(this)'));
+ if(process.argv.includes('--real-pdf')){const lib=require('pdf-lib'),samples=JSON.parse(read('scripts/registration-test-jpegs.json'));const real=loadPdf(lib);const bytes=await real(input,Object.fromEntries(core.EVIDENCE.map(([k],i)=>[k,{base64:samples[i]}])));const loaded=await lib.PDFDocument.load(bytes);assert.equal(loaded.getPageCount(),6);assert(bytes.length<8388608);console.log('PASS: actual pdf-lib six-page document generation');}
+ console.log('PASS: enrollment validation, five distinct photos, exact marker order, original driver screens, safety shortcut guards and integration source checks.');
+})().catch(e=>{console.error(e);process.exitCode=1;});

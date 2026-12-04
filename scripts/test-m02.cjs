@@ -19,6 +19,6 @@ const {createAuthService,validCredentials}=vm.runInNewContext(read('src/features
  assert(validCredentials('test@example.com','12345678','Test',true));assert(!validCredentials('test','12345678','Test',true));assert(!validCredentials('test@example.com','123','Test',false));assert(!validCredentials('test@example.com','12345678','',true));
  const app=read('App.js'),conf=read('src/config/appwrite.js'),hook=read('src/features/auth/useMobileAccount.js'),panel=read('src/screens/AccountPanel.js');
  assert.match(app,/const mobileAccount\s*=\s*useMobileAccount\(\)/);assert(app.includes('dispatch: dispatchEmergency'));assert(app.includes('visible={!!alarm}'));assert(app.includes('<AccountPanel c={c} account={mobileAccount}'));assert.match(app,/resolveRoute\(\s*mode\s*,\s*next\s*\)/);
- assert(conf.includes('.setProject(\'tisvike\')'));assert(!/TablesDB|Storage|setKey\(/.test(conf));assert(hook.includes("status:'unknown'"));assert(panel.includes('secureTextEntry={secret}'));assert(panel.includes('Your account details. Driver verification is separate.'));
+ assert(conf.includes('.setProject(\'tisvike\')'));assert(!/TablesDB|Storage|setKey\(/.test(conf));assert(hook.includes('createWorkspaceController'));assert(panel.includes('secureTextEntry={secret}'));assert(panel.includes('Your account details. Driver verification is separate.'));
  console.log('PASS: M02 account API mock lifecycle, guest/offline distinction, no role inference, shared safety source wiring');
 })().catch(e=>{console.error(e);process.exitCode=1;});

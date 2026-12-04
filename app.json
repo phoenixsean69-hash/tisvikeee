@@ -45,7 +45,22 @@
     },
     "plugins": [
       "expo-audio",
-      "./plugins/withVolumeShakeGate"
+      "./plugins/withVolumeShakeGate",
+      [
+        "expo-image-picker",
+        {
+          "cameraPermission": "Allow Tisvike to capture your driver identity evidence.",
+          "photosPermission": false,
+          "microphonePermission": false
+        }
+      ],
+      [
+        "expo-speech-recognition",
+        {
+          "microphonePermission": "Allow Tisvike to recognize a command when you tap its microphone.",
+          "speechRecognitionPermission": "Allow Tisvike to recognize your spoken commands."
+        }
+      ]
     ]
   }
 }

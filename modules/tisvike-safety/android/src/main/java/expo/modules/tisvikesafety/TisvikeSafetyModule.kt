@@ -18,6 +18,12 @@ import org.json.JSONArray
 class TisvikeSafetyModule : Module() {
   override fun definition() = ModuleDefinition {
     Name("TisvikeSafety")
+    Function("armVolumeCall") { number: String, testOnly: Boolean ->
+      val context = appContext.reactContext ?: error("Android context unavailable")
+      VolumeCallGate.arm(context, number, testOnly)
+    }
+    Function("cancelVolumeCall") { VolumeCallGate.disarm(); true }
+    Function("volumeCallStatus") { VolumeCallGate.status() }
     Function("configureShakeGate") { mode: Int -> VolumeShakeGate.configure(mode); true }
     Function("shakeArmToken") { VolumeShakeGate.token(1) }
     Function("consumeShakeArm") { token: Int -> VolumeShakeGate.consume(1, token) }

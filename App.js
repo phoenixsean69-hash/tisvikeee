@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   View, ScrollView, StatusBar, Platform, KeyboardAvoidingView,
-  StyleSheet, BackHandler, Alert, ActivityIndicator, AppState, Vibration, Modal,
+  StyleSheet, BackHandler, Alert, ActivityIndicator, AppState, Vibration, Modal, Linking,
 } from 'react-native';
 import { getTheme } from './src/theme';
 import { Brand, BottomNav, Label, Action } from './src/components/UI';
@@ -12,10 +12,12 @@ import {
 } from './src/services/device';
 import Home from './src/screens/Home';
 import Ride from './src/screens/Ride';
+import JourneySharing from './src/screens/JourneySharing';
 import SOS from './src/screens/SOS';
 import Profile from './src/screens/Profile';
 import Feature from './src/screens/Feature';
 import Tools from './src/screens/Tools';
+import RegisterVehicle from './src/features/driver/RegisterVehicle';
 import {resolveRoute,visibleWorkspaceTab} from './src/navigation/workspaces';
 import AuthScreen from './src/screens/AuthScreen';
 import useMobileAccount from './src/features/auth/useMobileAccount';
@@ -47,6 +49,7 @@ export default function App() {
   const [driverDemo, setDriverDemo] = useState(INITIAL_DRIVER_DEMO);
   function driverEvent(event) { if (__DEV__ && mode==='driver') setDriverDemo(previous=>reduceDriverDemo(previous,event)); }
   const [feature, setFeature] = useState(null);
+  useEffect(()=>{let live=true;const openSafe=url=>{if(live&&typeof url==='string'&&/^tisvike:\/\/safe-now\/?$/.test(url)){setGuestAccess(true);setFeature(null);setTab('sos');}};const sub=Linking.addEventListener('url',e=>openSafe(e.url));Linking.getInitialURL().then(openSafe).catch(()=>{});return()=>{live=false;sub.remove();};},[]);
   const [rideType, setRideType] = useState('trusted');
   const [position, setPosition] = useState(null); // Only retained in RAM, never persisted.
   const [busy, setBusy] = useState(false);
@@ -549,7 +552,9 @@ export default function App() {
       motionAvailable={motionAvailable} nativeAvailable={nativeReady()} lockStatus={lockStatus}
       onTest={() => armAlert('Test alarm', true)} onCancel={cancelAlert} />;
   } else if (feature) {
-    screen = feature === 'facts' || feature === 'assistant'
+    screen = feature==='vehicle-registration'&&mode==='driver'
+      ? <RegisterVehicle key={mobileAccount.user.id} c={c} account={mobileAccount} onBack={()=>navigate('home')} notice={notice} />
+      : feature === 'facts' || feature === 'assistant'
       ? <Feature key={feature} type={feature} c={c} goBack={() => setFeature(null)} onHelp={() => navigate('sos')} />
       : <Tools key={feature} type={feature} c={c} model={model} patch={patch}
           goBack={() => feature === 'tools' ? setFeature(null) : setFeature('tools')}
@@ -578,7 +583,9 @@ export default function App() {
         <ScrollView ref={scroll} style={{ flex: 1 }} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}
           contentContainerStyle={{ paddingBottom: 30, paddingTop: 20, paddingHorizontal: 18, width: '100%', maxWidth: 500, alignSelf: 'center' }}>
           {mode==='guest'&&!showAuth?<Action c={c} title="Back to sign in" tone="outline" icon="back" onPress={()=>navigate('home')}/>:null}
+          {mobileAccount.status==='cached'&&mode!=='guest'?<View style={{borderColor:c.border,borderWidth:1,borderRadius:9,padding:10,marginBottom:12}}><Label color={c.muted} size={12} weight="700">Saved account - online services need a connection</Label></View>:null}
           {screen}
+          {__DEV__&&mode==='user'&&mobileAccount.user?.id&&model.trip?<JourneySharing key={mobileAccount.user.id+':'+model.trip.startedAt} c={c} contacts={emergencyContacts} visible={shownTab==='ride'} showShortcut={shownTab!=='sos'} onOpen={()=>navigate('ride')} notice={notice}/>:null}
         </ScrollView>
         {mode!=='guest'?<View style={{ alignSelf: 'center', width: '100%', maxWidth: 500 }}>
           <BottomNav c={c} active={shownTab} mode={mode} onSelect={navigate} />

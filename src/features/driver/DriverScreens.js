@@ -38,15 +38,16 @@ function RideDetails({c}){return <Card c={c} style={{marginBottom:12,padding:12}
 function RideMetrics({c}){return <View style={[styles.row,{marginBottom:12}]}><Metric c={c} icon="info" title="Sample fare" value={SAMPLE_RIDE.fare}/><Metric c={c} icon="clock" title="Est. time" value={SAMPLE_RIDE.time}/><Metric c={c} icon="route" title="Distance" value={SAMPLE_RIDE.distance}/></View>;}
 function confirm(title,description,action){Alert.alert(title,description,[{text:'Keep ride',style:'cancel'},{text:'Confirm',onPress:action}]);}
 export function DriverDashboard({c,account,demo,onEvent,onNavigate,onTool}){
-  const signed=account?.status==='signedIn';
+  const signed=['signedIn','cached'].includes(account?.status);
   return <View style={styles.stack}>
-    <View style={styles.band}><View style={styles.avatar}><Icon name="user" size={32} color={NAVY}/></View><View style={{flex:1}}><Label color={WHITE} size={22} weight="900">{signed?(account.user?.name||'Tisvike account'):'Driver workspace'}</Label><Label color="#D4DEEA" size={13} style={{marginTop:4}}>{signed?'Account connected':'Guest preview'}</Label><Label color="#FFD8A8" size={12} weight="800" style={{marginTop:7}}>Verification not connected</Label></View></View>
+    <View style={styles.band}><View style={styles.avatar}><Icon name="user" size={32} color={NAVY}/></View><View style={{flex:1}}><Label color={WHITE} size={22} weight="900">{signed?(account.user?.name||'Tisvike account'):'Driver workspace'}</Label><Label color="#D4DEEA" size={13} style={{marginTop:4}}>{account?.status==='cached'?'Saved account':signed?'Account confirmed':'Guest preview'}</Label><Label color="#FFD8A8" size={12} weight="800" style={{marginTop:7}}>Verification not connected</Label></View></View>
     <Card c={c} style={[styles.row,{padding:12}]}><Icon name="car" color={c.orange} size={32}/><View style={{flex:1}}><Label color={c.muted} size={12}>Driver status</Label><Label color={c.ink} size={23} weight="900">Unavailable</Label><Label color={c.muted} size={12}>Eligibility required</Label></View><Switch disabled value={false} accessibilityLabel="Live availability unavailable" trackColor={{false:c.border,true:c.orange}}/></Card>
     <View style={styles.row}><Metric c={c} icon="info" title="Today's earnings" value="Not linked"/><Metric c={c} icon="car" title="Trips today" value="Not linked"/><Metric c={c} icon="clock" title="Online time" value="Not linked"/></View>
     <Card c={c} style={{padding:12}}><Details c={c} icon="pin" title="Assigned pickup point" value="Not assigned in app"/><Caption c={c}>Live driver records and availability will be retrieved after secure registry integration.</Caption></Card>
     {__DEV__?<><Action c={c} icon="message" tone="orange" title={demoInProgress(demo.phase)?'Resume demo ride':'Try demo ride'} onPress={()=>{if(!demoInProgress(demo.phase))onEvent('start');onNavigate('requests');}}/>
     <Caption c={c}>Practice the four screens with an isolated sample ride. This does not make you available to passengers.</Caption></>:null}
     <ToolRow c={c} icon="route" title="Earnings & trips" description="Trip records" onPress={()=>onNavigate('trips')}/>
+    <ToolRow c={c} icon="car" title="Register My Vehicle" description="Driver details and identity evidence" onPress={()=>onTool('vehicle-registration')}/>
     <ToolRow c={c} icon="shield" title="Verification & documents" description="Account and enrollment status" onPress={()=>onNavigate('profile')}/>
     <ToolRow c={c} icon="shield" title="Safety tools" description="Emergency help remains available" tone="red" onPress={()=>onNavigate('sos')}/>
     <ToolRow c={c} icon="grid" title="Settings" description="Personal safety tools" onPress={()=>onTool('tools')}/>

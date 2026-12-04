@@ -22,9 +22,9 @@ export default function AccountPanel({c,account}) {
   return <Card c={c} style={{marginBottom:16}}>
     <Label color={c.ink} size={19} weight="800">Tisvike account</Label>
     <Label color={c.muted} size={13} style={{marginVertical:8,lineHeight:19}}>Your account details. Driver verification is separate.</Label>
-    {account.status==='signedIn'?<>
+    {['signedIn','cached'].includes(account.status)?<>
       <Label color={c.blue} size={16} weight="800">{account.user.name||'Signed in'}</Label>
-      <Label color={c.muted} size={13} style={{marginVertical:5}}>{account.user.email}</Label>
+      <Label color={c.muted} size={13} style={{marginVertical:5}}>{account.status==='cached'?'Saved account (offline access)':account.user.email}</Label>
       <Label color={c.muted} size={13} style={{marginBottom:12}}>{account.user.emailVerified?'Email verified':'Email not yet verified'}</Label>
       <Action c={c} title="Sign out" tone="outline" onPress={()=>account.run('signOut')} disabled={account.busy}/>
     </>:account.status==='signedOut'?<>

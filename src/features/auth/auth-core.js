@@ -16,7 +16,7 @@ export function createAuthService(account, uniqueId) {
   async function current() {
     try {
       const u=await account.get();
-      if(!u || typeof u.$id!=='string' || !u.$id || u.status===false) throw Error('Account not available');
+      if(!u || typeof u.$id!=='string' || !u.$id || u.status===false) throw Object.assign(Error('Account not available'),{code:403});
       return {id:u.$id,name:String(u.name||''),email:String(u.email||''),emailVerified:u.emailVerification===true};
     } catch(e) {
       if(isMissingSession(e)) return null;

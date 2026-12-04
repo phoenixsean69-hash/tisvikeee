@@ -1,40 +1,19 @@
-import {useState,useRef,useEffect} from 'react';
-import {getAuthService} from '../../config/appwrite';
+import {useEffect,useRef,useState} from 'react';
+import {AppState} from 'react-native';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import {getAuthService,getProfileService} from '../../config/appwrite';
 import {validCredentials,authDiagnostic} from './auth-core';
-
-export default function useMobileAccount() {
-  const [state,setState]=useState({status:'checking',user:null,message:'',busy:false});
-  const locked=useRef(false), alive=useRef(true);
-  const put=(next)=>{if(alive.current)setState(next);};
-  async function run(kind,fields={}) {
-    if(locked.current) return false;
-    const name=String(fields.name||'').trim(),email=String(fields.email||'').trim(),password=fields.password||'';
-    if((kind==='signIn'||kind==='register')&&!validCredentials(email,password,name,kind==='register')) {
-      if(alive.current)setState(s=>({...s,message:'Enter a valid email, a password of 8-256 characters and a name when registering.'}));return false;
-    }
-    locked.current=true;
-    put({status:'checking',user:null,busy:true,message:''});
-    try {
-      const api=getAuthService();
-      let user=null,message='';
-      if(kind==='signIn'||kind==='register') {
-        // Do not create or replace an existing session implicitly.
-        user=await api.current();
-        if(user) {put({status:'signedIn',user,busy:false,message:'An account is already signed in. Sign out before switching.'});return false;}
-        if(kind==='register') {
-          await api.register(name,email,password);
-          try {user=await api.signIn(email,password);} catch(e) {put({status:'unknown',user:null,busy:false,message:'Account created. Reconnect, then sign in; do not register again. ('+authDiagnostic(e)+')'});return false;}
-        } else user=await api.signIn(email,password);
-      } else if(kind==='signOut') {
-        await api.signOut();message='Signed out. Your on-device safety settings have been retained.';
-      } else user=await api.current();
-      put({status:user?'signedIn':'signedOut',user,message,busy:false});return true;
-    } catch(e) {
-      // Fail closed on unknown network/server state. Never grant an offline authenticated role.
-      const message=kind==='signOut'?'Sign-out could not be confirmed. Reconnect and retry.':kind==='register'?'Registration could not be confirmed. Try signing in before registering again.':kind==='signIn'?'Sign-in could not be confirmed. Check credentials, connection and project configuration.':'Account status could not be confirmed. Check your internet connection and retry.';
-      put({status:'unknown',user:null,busy:false,message:message+' ('+authDiagnostic(e)+')'});return false;
-    } finally {locked.current=false;}
-  }
-  useEffect(()=>{alive.current=true;run('refresh');return()=>{alive.current=false;};},[]);
-  return {...state,run};
+import {validateProfileReply,validDetails} from './profile-core';
+import {createWorkspaceController} from './offline-account';
+export default function useMobileAccount(){
+ const ref=useRef(null);
+ if(!ref.current)ref.current=createWorkspaceController({storage:AsyncStorage,auth:getAuthService,profile:getProfileService,validateProfile:validateProfileReply,validCredentials,validDetails,diagnostic:authDiagnostic});
+ const ctl=ref.current;const [state,setState]=useState(ctl.getState);
+ useEffect(()=>{
+  const unsub=ctl.subscribe(setState);setState(ctl.getState());ctl.start();
+  const sub=AppState.addEventListener('change',s=>{if(s==='active')ctl.refresh();});
+  const interval=setInterval(()=>{if(AppState.currentState==='active'&&(['cached','signedIn','unknown'].includes(ctl.getState().status)||ctl.hasPendingSignOut()))ctl.refresh();},60000);
+  return()=>{unsub();sub.remove();clearInterval(interval);};
+ },[ctl]);
+ return {...state,run:ctl.run,role:{...state.role,run:(op='get',fields={})=>op==='enroll'?ctl.run('enroll',fields):ctl.refresh()}};
 }

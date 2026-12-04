@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
+    android:minWidth="110dp" android:minHeight="52dp" android:targetCellWidth="2" android:targetCellHeight="1"
+    android:initialLayout="@layout/tisvike_safe_now_widget" android:initialKeyguardLayout="@layout/tisvike_safe_now_widget"
+    android:widgetCategory="home_screen|keyguard" android:updatePeriodMillis="0" android:resizeMode="horizontal" />
