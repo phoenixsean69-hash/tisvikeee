@@ -1,0 +1,12 @@
+'use strict';
+const fs=require('node:fs'),path=require('node:path'),vm=require('node:vm'),assert=require('node:assert/strict');
+const read=p=>fs.readFileSync(path.join(__dirname,'..',p),'utf8');
+const core=vm.runInNewContext(read('src/features/auth/profile-core.js').replace(/\bexport\s+/g,'')+'\n({validateProfileReply,accountRoute,validDetails})');
+const account={status:'signedIn',user:{id:'u1'}},profile={id:'u1',role:'driver',accountStatus:'active'},ready={owner:'u1',status:'ready',profile};
+assert.equal(core.accountRoute(account,ready),'driver');assert.equal(core.accountRoute(account,{...ready,profile:{...profile,role:'user'}}),'user');
+for(const state of [null,{...ready,status:'unknown'},{...ready,owner:'u2'},{...ready,profile:{...profile,id:'u2'}},{...ready,profile:{...profile,accountStatus:'suspended'}},{...ready,profile:{...profile,role:'verifier'}}])assert.equal(core.accountRoute(account,state),'guest');
+assert.equal(core.accountRoute({status:'signedOut'},ready),'guest');assert.throws(()=>core.validateProfileReply({ok:true,profile},'u2'));assert.equal(core.validateProfileReply({ok:true,profile:null},'u1'),null);assert.throws(()=>core.validateProfileReply({ok:true},'u1'));
+assert(core.validDetails('driver','+263771234567','Bindura'));assert(!core.validDetails('driver','+263771234567',''));assert(!core.validDetails('verifier','+263771234567','Bindura'));
+const app=read('App.js'),driver=read('src/features/driver/DriverScreens.js'),conf=read('src/config/appwrite.js');
+assert(app.includes('const mode = accountRoute(mobileAccount, mobileRole)'));assert(!/\bswitchWorkspace\b|\bsetMode\b/.test(app));assert(!/Switch to general user|Explore driver workspace/.test(driver+read('src/screens/Workspace.js')));assert(app.includes('dispatch: dispatchEmergency'));assert(app.includes('visible={!!alarm}'));assert(app.includes('if (__DEV__ && mode===\'driver\')'));assert(conf.includes("functionId:'tisvike-core'"));assert(!/TablesDB|Storage|setKey\(/.test(conf));
+console.log('PASS: account-owned role routing, suspended/offline denial, immutable UI mode, native safety anchors, demo development gate');

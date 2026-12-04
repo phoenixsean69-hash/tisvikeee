@@ -1,0 +1,10 @@
+# M03 - Driver screen implementation
+Base checked: mobile main 4ea5faa098cbd385a7710bedce29e6f6de6d9dcd, M01 and M02. New visual driver dashboard, incoming request, pickup (including explicit collection confirmation), active journey, and driver history view. Uses existing icon components/theme, navy/white/orange palette, local reducer and current bottom navigation. No new dependencies or native code. Existing guest safety tools and general-user UI stay in place.
+
+This is working UI rehearsal, NOT a live dispatch system. Start an explicitly labeled demo ride. All sample values and schematic route are illustrative. Live availability remains disabled. Account name uses M02 session, not an authorized driver role. No Appwrite registry, evidence, location, messaging, or payment calls are introduced. Real verified driver status, ride acceptance, pickup coordinates, Waze, and live journey data require server authorization and separate implementation. The demo is volatile, distinct from personal trip/check-in storage, and resets on exit to user workspace or app restart. No fake real earnings/ratings. The existing native SOS engine remains mounted; Safe Now is still real and must not be used as a drill.
+
+## Device acceptance
+- Open Profile > Explore driver workspace. Test layout on physical Android. Sign in as a fictional general account: verify name, but no live driver status or availability.
+- Dashboard > Try demo ride > Accept ride > Arrived at pickup > Passenger collected > Complete trip (confirm). Check history counts once. Decline, cancel before collection and repeat. Go to Home/Trips/Safe Now and resume via Requests without losing demo phase. Switch to user and verify demo reset. Do not send emergency alerts for a UI rehearsal.
+- Check original general-user Ride, Smart Facts, drinking timer, trusted contacts and saved personal journeys. Verify non-dispatching safety drills only. No changes to original native modules, permissions, storage or cloud ACLs.
+- Use existing M02 development APK and Metro, not a native rebuild. Source checks do not prove visual/Android runtime behavior.

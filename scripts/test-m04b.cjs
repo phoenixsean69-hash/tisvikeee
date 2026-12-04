@@ -1,0 +1,10 @@
+'use strict';
+const fs=require('node:fs'),path=require('node:path'),vm=require('node:vm'),assert=require('node:assert/strict');
+const read=p=>fs.readFileSync(path.join(__dirname,'..',p),'utf8');
+const {workspaceTabs,resolveRoute,visibleWorkspaceTab}=vm.runInNewContext(read('src/navigation/workspaces.js').replace(/\bexport\s+/g,'')+'\n({workspaceTabs,resolveRoute,visibleWorkspaceTab})');
+for(const mode of ['user','driver'])for(const t of workspaceTabs(mode))assert.equal(visibleWorkspaceTab(mode,t.id,false),t.id);
+for(const tab of ['ride','requests','trips','unknown'])for(const access of [true,false])assert.equal(visibleWorkspaceTab('guest',tab,access),'home');
+assert.equal(visibleWorkspaceTab('guest','profile',false),'home');assert.equal(visibleWorkspaceTab('guest','profile',true),'profile');assert.equal(visibleWorkspaceTab('guest','sos',false),'sos');assert.equal(resolveRoute('driver','ride').tab,'home');assert.equal(resolveRoute('driver','ride').mode,'driver');assert.equal(resolveRoute('user','requests').tab,'home');
+const app=read('App.js'),auth=read('src/screens/AuthScreen.js');
+assert(app.includes("const showAuth=mode==='guest'&&shownTab==='home'"));assert(app.includes('if(showAuth)'));assert(app.includes("{mode!=='guest'?<View style={{ alignSelf:"));assert(app.includes('active={shownTab}'));assert(app.includes('visible={!!alarm}'));assert(app.includes('dispatch: dispatchEmergency'));assert(!app.includes('Continue with personal safety'));assert(!/\bswitchWorkspace\b|\bsetMode\b/.test(app));assert(auth.includes('TypeChoice'));assert(auth.includes("role.run('enroll'"));assert(auth.includes('secureTextEntry={secret&&!show}'));assert(auth.includes('onPress={onSOS}'));assert(auth.includes("account.run(registering?'register':'signIn'"));
+console.log('PASS: M04B guest route denial, auth-first shell, account role separation and emergency source wiring');

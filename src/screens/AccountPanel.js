@@ -1,5 +1,5 @@
 import React,{useState,useEffect} from 'react';
-import {View,TextInput} from 'react-native';
+import {View,TextInput,Platform} from 'react-native';
 import {Card,Label,Action} from '../components/UI';
 
 function Input({c,label,value,onChangeText,secret=false,email=false,registration=false,disabled=false}) {
@@ -8,7 +8,7 @@ function Input({c,label,value,onChangeText,secret=false,email=false,registration
     <TextInput accessibilityLabel={label} value={value} onChangeText={onChangeText} editable={!disabled}
       secureTextEntry={secret} autoCapitalize={secret||email?'none':'words'} autoCorrect={!secret&&!email}
       keyboardType={email?'email-address':'default'} autoComplete={secret?(registration?'new-password':'current-password'):email?'email':'name'}
-      style={{borderColor:c.border,borderWidth:1,borderRadius:9,minHeight:48,paddingHorizontal:12,color:c.ink,backgroundColor:c.canvas,fontSize:15}}/>
+      style={{borderColor:c.border,borderWidth:1,borderRadius:9,minHeight:48,paddingHorizontal:12,color:c.ink,backgroundColor:c.canvas,fontFamily:Platform.OS==='android'?'sans-serif':undefined,fontSize:15}}/>
   </View>;
 }
 export default function AccountPanel({c,account}) {
@@ -21,7 +21,7 @@ export default function AccountPanel({c,account}) {
   }
   return <Card c={c} style={{marginBottom:16}}>
     <Label color={c.ink} size={19} weight="800">Tisvike account</Label>
-    <Label color={c.muted} size={13} style={{marginVertical:8,lineHeight:19}}>Optional for personal safety. Registration does not verify you as a driver.</Label>
+    <Label color={c.muted} size={13} style={{marginVertical:8,lineHeight:19}}>Your account details. Driver verification is separate.</Label>
     {account.status==='signedIn'?<>
       <Label color={c.blue} size={16} weight="800">{account.user.name||'Signed in'}</Label>
       <Label color={c.muted} size={13} style={{marginVertical:5}}>{account.user.email}</Label>

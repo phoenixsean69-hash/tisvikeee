@@ -16,10 +16,16 @@ import SOS from './src/screens/SOS';
 import Profile from './src/screens/Profile';
 import Feature from './src/screens/Feature';
 import Tools from './src/screens/Tools';
-import {resolveRoute} from './src/navigation/workspaces';
+import {resolveRoute,visibleWorkspaceTab} from './src/navigation/workspaces';
+import AuthScreen from './src/screens/AuthScreen';
 import useMobileAccount from './src/features/auth/useMobileAccount';
 import AccountPanel from './src/screens/AccountPanel';
-import {WorkspaceSettings, DriverHome, DriverRequests, Journeys} from './src/screens/Workspace';
+import {Journeys} from './src/screens/Workspace';
+import RolePanel from './src/screens/RolePanel';
+import useMobileRole from './src/features/auth/useMobileRole';
+import {accountRoute} from './src/features/auth/profile-core';
+import {DriverDashboard, DriverRideFlow, DriverTripHistory} from './src/features/driver/DriverScreens';
+import {INITIAL_DRIVER_DEMO, reduceDriverDemo} from './src/features/driver/demo-state';
 import { configureShakeGate, shakeArmToken, consumeShakeArm, shakeArmSeconds, volumeGateAvailable, clearShakeArm } from './src/services/directAndroid';
 import { Accelerometer } from 'expo-sensors';
 import { setAudioModeAsync, useAudioPlayer } from 'expo-audio';
@@ -34,8 +40,12 @@ export default function App() {
   const [hydrated, setHydrated] = useState(false);
   const [loadError, setLoadError] = useState(null);
   const [tab, setTab] = useState('home');
-  const [mode, setMode] = useState('user');
   const mobileAccount = useMobileAccount();
+  const mobileRole = useMobileRole(mobileAccount);
+  const mode = accountRoute(mobileAccount, mobileRole);
+  const [guestAccess,setGuestAccess] = useState(false);
+  const [driverDemo, setDriverDemo] = useState(INITIAL_DRIVER_DEMO);
+  function driverEvent(event) { if (__DEV__ && mode==='driver') setDriverDemo(previous=>reduceDriverDemo(previous,event)); }
   const [feature, setFeature] = useState(null);
   const [rideType, setRideType] = useState('trusted');
   const [position, setPosition] = useState(null); // Only retained in RAM, never persisted.
@@ -118,16 +128,16 @@ export default function App() {
   useEffect(() => { scroll.current?.scrollTo({ y: 0, animated: false }); }, [tab, feature, mode, !!model.trip]);
   function navigate(next) {
     const destination=resolveRoute(mode, next);
-    // A personal ride always returns to the general user workspace.
-    if(next==='ride') setMode('user');
+    if(mode==='guest')setGuestAccess(destination.tab==='sos'||destination.tab==='profile');
     setTab(destination.tab); setFeature(null);
   }
-  function switchWorkspace(next) {
-    if(next!=='user' && next!=='driver') return;
-    if(busy || alarmLocked.current || emergencyRunning.current || running.current || contactEditing.current) { notice('Finish current action','Complete the current action before switching workspaces.'); return; }
-    setMode(next); setTab('home'); setFeature(null);
-  }
-  function openTool(next) { setTab('profile'); setFeature(next); }
+  useEffect(()=>{setDriverDemo(INITIAL_DRIVER_DEMO);setGuestAccess(false);},[mobileAccount.user?.id]);
+  useEffect(()=>{
+    // Never hide Safe Now or an active safety tool during account recovery.
+    if(tab==='sos'||feature)return;
+    if(mode!=='guest'||tab==='requests')setTab('home');
+  },[mode]);
+  function openTool(next) { if(mode==='guest')setGuestAccess(true);setTab('profile'); setFeature(next); }
   function ride(trusted) { setRideType(trusted ? 'trusted' : 'other'); navigate('ride'); }
   useEffect(() => {
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
@@ -511,22 +521,28 @@ export default function App() {
     </View>
   );
 
+  const shownTab=visibleWorkspaceTab(mode,tab,guestAccess);
+  const showAuth=mode==='guest'&&shownTab==='home';
   let screen;
-  if (tab === 'home' && mode === 'driver') {
-    screen = <DriverHome c={c} onNavigate={navigate} onTool={openTool} onSwitch={switchWorkspace} account={mobileAccount} />;
-  } else if (tab === 'requests' && mode === 'driver') {
-    screen = <DriverRequests c={c} onProfile={()=>navigate('profile')} />;
-  } else if (tab === 'trips') {
-    screen = <Journeys c={c} mode={mode} model={model} onRide={()=>ride(true)} onSwitch={switchWorkspace} />;
-  } else if (tab === 'home') {
+  if(showAuth){
+    screen=<AuthScreen c={c} account={mobileAccount} role={mobileRole} onSafety={()=>navigate('profile')} onSOS={()=>navigate('sos')}/>;
+  } else if (shownTab === 'home' && mode === 'driver') {
+    screen = <DriverDashboard c={c} onNavigate={navigate} onTool={openTool} account={mobileAccount} demo={driverDemo} onEvent={driverEvent} />;
+  } else if (shownTab === 'requests' && mode === 'driver') {
+    screen = <DriverRideFlow c={c} demo={driverDemo} onEvent={driverEvent} onNavigate={navigate} />;
+  } else if (shownTab === 'trips') {
+    screen = mode==='driver'
+      ? <DriverTripHistory c={c} demo={driverDemo} onEvent={driverEvent} onNavigate={navigate} />
+      : <Journeys c={c} mode={mode} model={model} onRide={()=>ride(true)} />;
+  } else if (shownTab === 'home') {
     screen = <Home c={c} trip={model.trip} onTool={openTool} onRide={() => ride(true)} onTrusted={() => ride(true)}
       onSOS={() => navigate('sos')} onContacts={() => navigate('profile')} onCheckIn={checkIn} />;
-  } else if (tab === 'ride') {
+  } else if (shownTab === 'ride') {
     screen = <Ride c={c} trip={model.trip} places={model.places} drivers={trustedDrivers} onTool={openTool} rideType={rideType}
       onRequest={requestPickup} onEnd={endTrip} onCall={call} onFind={() => execute(findNearbyTransport)}
       onDirections={destination => execute(() => openDirections(destination))} onShare={shareJourney}
       onSafe={checkIn} onSOS={() => navigate('sos')} onProfile={() => navigate('profile')} notice={notice} />;
-  } else if (tab === 'sos') {
+  } else if (shownTab === 'sos') {
     screen = <SOS c={c} contacts={emergencyContacts} emergencyNumber={model.emergencyNumber} onTool={openTool}
       onCall={call} onSOS={prepareSOS} onShare={shareLocation} onContacts={() => navigate('profile')}
       notice={notice} busy={busy} safety={model.safety} appActive={appActive}
@@ -542,14 +558,14 @@ export default function App() {
           onLock={toggleLockMonitor} lockStatus={lockStatus} onCall={call} shakeSeconds={shakeSeconds} volumeAvailable={volumeGateAvailable()}
           onSms={openEmergencyComposer} notice={notice} />;
   } else {
-    screen = <><WorkspaceSettings c={c} mode={mode} onSwitch={switchWorkspace} /><AccountPanel c={c} account={mobileAccount} /><Profile c={c} model={model} patch={patch} onChangeContacts={changeContacts} onFeature={setFeature} notice={notice}
+    screen = <>{mode!=='guest'?<><AccountPanel c={c} account={mobileAccount} /><RolePanel key={mobileAccount.user?.id||'guest'} c={c} account={mobileAccount} role={mobileRole}/></>:null}<Profile c={c} model={model} patch={patch} onChangeContacts={changeContacts} onFeature={setFeature} notice={notice}
       onCall={call} onChangeSafety={changeSafety} nativeAvailable={nativeReady()} nativeDetails={nativeDiagnostic()} appActive={appActive} motionAvailable={motionAvailable} motionStats={motionStats} onGetGPS={()=>currentPosition()} onLockMonitor={toggleLockMonitor} lockStatus={lockStatus} /></>;
   }
 
   return (
     <View style={{ flex: 1, backgroundColor: c.canvas }}>
       <StatusBar barStyle="dark-content" backgroundColor={c.canvas} />
-      <View style={[styles.appTop, { paddingTop: Platform.OS === 'android' ? (StatusBar.currentHeight || 18) + 9 : 55, borderBottomColor: c.border, backgroundColor: c.canvas }]}>
+      {!showAuth?<View style={[styles.appTop, { paddingTop: Platform.OS === 'android' ? (StatusBar.currentHeight || 18) + 9 : 55, borderBottomColor: c.border, backgroundColor: c.canvas }]}>
         <View style={styles.topInside}>
           <Brand c={c} onPress={() => navigate('home')} />
           <View style={{ alignItems: 'flex-end' }}>
@@ -557,15 +573,16 @@ export default function App() {
             <Label color={c.muted} size={10}>{busy?'Working...':shakeSeconds>0?`Shake armed: ${shakeSeconds}s`:lockStatus.active?'Native service active':(model.safety.testMotion||model.safety.enabled)?'Hold volume down to arm shake':'Not monitoring'}</Label>
           </View>
         </View>
-      </View>
-      <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+      </View>:null}
+      <KeyboardAvoidingView style={{ flex: 1, paddingTop:showAuth?(Platform.OS==='android'?(StatusBar.currentHeight||18)+8:54):0 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <ScrollView ref={scroll} style={{ flex: 1 }} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}
           contentContainerStyle={{ paddingBottom: 30, paddingTop: 20, paddingHorizontal: 18, width: '100%', maxWidth: 500, alignSelf: 'center' }}>
+          {mode==='guest'&&!showAuth?<Action c={c} title="Back to sign in" tone="outline" icon="back" onPress={()=>navigate('home')}/>:null}
           {screen}
         </ScrollView>
-        <View style={{ alignSelf: 'center', width: '100%', maxWidth: 500 }}>
-          <BottomNav c={c} active={tab} mode={mode} onSelect={navigate} />
-        </View>
+        {mode!=='guest'?<View style={{ alignSelf: 'center', width: '100%', maxWidth: 500 }}>
+          <BottomNav c={c} active={shownTab} mode={mode} onSelect={navigate} />
+        </View>:null}
       </KeyboardAvoidingView>
       <Modal visible={!!alarm} transparent animationType="fade" onRequestClose={cancelAlert}>
         <View style={{ flex: 1, justifyContent: 'center', padding: 22, backgroundColor: '#102544B8' }}>

@@ -1,6 +1,6 @@
 import {useState,useRef,useEffect} from 'react';
 import {getAuthService} from '../../config/appwrite';
-import {validCredentials} from './auth-core';
+import {validCredentials,authDiagnostic} from './auth-core';
 
 export default function useMobileAccount() {
   const [state,setState]=useState({status:'checking',user:null,message:'',busy:false});
@@ -23,9 +23,8 @@ export default function useMobileAccount() {
         if(user) {put({status:'signedIn',user,busy:false,message:'An account is already signed in. Sign out before switching.'});return false;}
         if(kind==='register') {
           await api.register(name,email,password);
-          put({status:'signedOut',user:null,busy:false,message:'Account created. Sign in using the email and password you registered.'});return true;
-        }
-        user=await api.signIn(email,password);
+          try {user=await api.signIn(email,password);} catch(e) {put({status:'unknown',user:null,busy:false,message:'Account created. Reconnect, then sign in; do not register again. ('+authDiagnostic(e)+')'});return false;}
+        } else user=await api.signIn(email,password);
       } else if(kind==='signOut') {
         await api.signOut();message='Signed out. Your on-device safety settings have been retained.';
       } else user=await api.current();
@@ -33,7 +32,7 @@ export default function useMobileAccount() {
     } catch(e) {
       // Fail closed on unknown network/server state. Never grant an offline authenticated role.
       const message=kind==='signOut'?'Sign-out could not be confirmed. Reconnect and retry.':kind==='register'?'Registration could not be confirmed. Try signing in before registering again.':kind==='signIn'?'Sign-in could not be confirmed. Check credentials, connection and project configuration.':'Account status could not be confirmed. Check your internet connection and retry.';
-      put({status:'unknown',user:null,busy:false,message});return false;
+      put({status:'unknown',user:null,busy:false,message:message+' ('+authDiagnostic(e)+')'});return false;
     } finally {locked.current=false;}
   }
   useEffect(()=>{alive.current=true;run('refresh');return()=>{alive.current=false;};},[]);

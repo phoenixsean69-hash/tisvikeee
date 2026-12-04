@@ -19,7 +19,10 @@
     "test:batch1": "node scripts/test-batch1.cjs",
     "test:netcore": "node scripts/test-netcore.cjs",
     "test:m01": "node scripts/test-m01.cjs",
-    "test:m02": "node scripts/test-m02.cjs"
+    "test:m02": "node scripts/test-m02.cjs",
+    "test:m03": "node scripts/test-m03.cjs",
+    "test:m04": "node scripts/test-m04.cjs",
+    "test:m04b": "node scripts/test-m04b.cjs"
   },
   "dependencies": {
     "@react-native-async-storage/async-storage": "2.2.0",
