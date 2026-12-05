@@ -1,0 +1,28 @@
+import assert from 'node:assert/strict';
+import {handleAvailability,distanceMeters} from './availability.js';
+const now=Date.parse('2026-12-05T09:00:00Z');
+const base='/tablesdb/tisvike/tables/';
+let rows={profiles:{user1:{$id:'user1',role:'driver',accountStatus:'active',region:'Bindura'}},drivers:{drv1:{$id:'drv1',accountId:'user1',pickupPointId:'bar1',region:'Bindura',archived:false}},driver_identity:{drv1:{$id:'drv1',reviewedBy:'ver1',reviewedAt:'2026-12-01',licenceExpiresAt:'2030-01-01'}},pickup_points:{bar1:{$id:'bar1',name:'Crumlin',region:'Bindura',latitude:-17.31,longitude:31.32,active:true,archived:false}},driver_availability:{user1:{$id:'user1',driverId:'drv1',approved:true,$permissions:[]}},verifier_assignments:{'bindura-primary':{active:true,townId:'bindura',verifierId:'ver1',teamId:'verifiers-bindura'}}};
+let tablePermissions=[],writes=0;const response=(status,body)=>({status,body});
+async function request(path,auth,method='GET',data){if(path.startsWith('/teams/'))return response(200,{memberships:[{$id:'m1',userId:'ver1',confirm:true}]});const [table,kind,id]=path.slice(base.length).split('?')[0].split('/');if(!kind)return response(200,{rowSecurity:true,$permissions:tablePermissions});if(!id)return response(200,{rows:Object.values(rows[table]||{})});const item=rows[table]?.[id];if(!item)return response(404,{type:'row_not_found'});if(method==='PATCH'){writes++;Object.assign(item,data.data);}return response(200,item);}
+const run=(input,id='user1',clock=now)=>handleAvailability({input,id,server:{},request,reply:response,fail:(status,error)=>response(status,{ok:false,error}),now:()=>clock});
+const on={op:'availability.on',latitude:-17.31,longitude:31.32,accuracy:10,capturedAt:now};
+assert.equal(distanceMeters(0,0,0,0),0);
+assert.equal((await run({op:'availability.get'})).body.available,false);
+assert.equal((await run(on,'stranger')).status,403);
+assert.equal((await run({...on,latitude:-17})).body.error,'outside_pickup_area');
+assert.equal((await run({...on,capturedAt:now-100000})).body.error,'fresh_location_required');
+assert.equal((await run({...on,accuracy:150})).body.error,'fresh_location_required');
+assert.equal((await run({...on,driverId:'drv1'})).status,400);
+rows.pickup_points.bar1.active=false;assert.equal((await run(on)).body.error,'pickup_inactive');rows.pickup_points.bar1.active=true;
+rows.driver_availability.user1.approved=false;assert.equal((await run(on)).body.error,'approval_required');rows.driver_availability.user1.approved=true;
+assert.equal(writes,0);assert.equal((await run(on)).body.available,true);assert.equal(writes,1);
+assert.equal((await run({op:'availability.summary',pointId:'bar1'},'ver1')).body.count,1);
+assert.equal((await run({op:'availability.summary',pointId:'bar1'},'user1')).status,403);
+assert.equal((await run({op:'availability.summary',pointId:'bar1'},'ver1',now+300001)).body.count,0);
+rows.profiles.user1.accountStatus='suspended';assert.equal((await run({op:'availability.summary',pointId:'bar1'},'ver1')).body.count,0);rows.profiles.user1.accountStatus='active';
+rows.drivers.drv1.accountId='different';assert.equal((await run({op:'availability.summary',pointId:'bar1'},'ver1')).body.count,0);rows.drivers.drv1.accountId='user1';
+assert.equal((await run({op:'availability.off'})).body.available,false);
+assert.equal((await run({op:'availability.summary',pointId:'bar1'},'ver1')).body.count,0);
+tablePermissions=['read("any")'];assert.equal((await run(on)).body.error,'availability_permissions_not_ready');
+console.log('PASS: 17 authorization, location, expiry, aggregation and permission assertions + distance check.');

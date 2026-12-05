@@ -18,8 +18,13 @@ export function createHandler({fetcher=fetch,env=process.env}={}) {
    if(u.status!==200||u.body.status!==true||typeof u.body.$id!=='string'||!/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,35}$/.test(u.body.$id))return fail(401,'sign_in_required');
    const id=u.body.$id,server={'X-Appwrite-Key':key};
    let input;try{const raw=req.bodyText;if(typeof raw!=='string'||raw.length>6*1024*1024)return fail(400,'invalid_request');input=JSON.parse(raw);}catch(_){return fail(400,'invalid_request');}
+   // M08 availability operations
+   if(input&&typeof input==='object'&&!Array.isArray(input)&&['availability.get','availability.on','availability.off','availability.summary'].includes(input.op)){
+    if(req.bodyText.length>2048)return fail(400,'invalid_request');
+    const {handleAvailability}=await import('./availability.js');return await handleAvailability({input,id,server,request,reply,fail});
+   }
    // M07 regional operations, separate from existing profile authentication.
-   if(input&&typeof input==='object'&&!Array.isArray(input)&&['registration.send','registration.status','registration.review'].includes(input.op)){
+   if(input&&typeof input==='object'&&!Array.isArray(input)&&['registration.send','registration.status','registration.review','registration.pickupPoints'].includes(input.op)){
     const {handleRegional}=await import('./regional-registration.js');return await handleRegional({input,id,server,endpoint,request,fetcher,reply,fail});
    }
    if(req.bodyText.length>2048||!input||typeof input!=='object'||Array.isArray(input)||!['get','enroll'].includes(input.op))return fail(400,'invalid_request');

@@ -35,6 +35,13 @@ export async function handleRegional({input,id,server,endpoint,request,fetcher,r
  async function store(fid,bytes,type,name,permissions){const form=new FormData();form.append('fileId',fid);form.append('file',new Blob([bytes],{type}),name);permissions.forEach(p=>form.append('permissions[]',p));const r=await fetcher(endpoint+FB,{method:'POST',headers:{'X-Appwrite-Project':'tisvike',...server},body:form,signal:AbortSignal.timeout(12000)});if(r.status!==201&&r.status!==200&&r.status!==409)stop(503,'evidence_upload_failed');const f=await fileInfo(fid);if(!ok(f)||f.body.mimeType!==type||f.body.sizeOriginal!==bytes.length||f.body.chunksUploaded!==f.body.chunksTotal||JSON.stringify(f.body.$permissions)!==JSON.stringify(permissions))stop(503,'evidence_upload_failed');if(r.status===409&&hash(await download(fid))!==hash(bytes))stop(409,'evidence_conflict');return fid;}
  try{
   if(!validId(id))stop(401,'sign_in_required');
+  // M08_PICKUP_SELECTOR: expose only the minimal active town directory to active drivers.
+  if(input.op==='registration.pickupPoints'){
+   if(!exact(input,['op']))stop(400,'invalid_request');const profile=await driver();const town=townOf(profile.region);
+   if(!/^[a-z0-9][a-z0-9-]{0,27}$/.test(town))stop(400,'invalid_town');
+   const points=(await list('pickup_points')).filter(p=>p.active===true&&p.archived!==true&&townOf(p.region)===town&&validId(p.$id)&&typeof p.name==='string'&&p.name.trim().length>0).map(p=>({id:p.$id,name:p.name})).sort((a,b)=>a.name.localeCompare(b.name)||a.id.localeCompare(b.id));
+   return reply(200,{ok:true,region:profile.region,points});
+  }
   if(input.op==='registration.status'){
    if(!exact(input,['op']))stop(400,'invalid_request');await driver();await ready();const r=await read('submissions',rid(id));if(missing(r))return reply(200,{ok:true,receipt:null});if(!ok(r))stop(503,'status_unavailable');return reply(200,{ok:true,receipt:await receipt(r.body)});
   }
@@ -42,9 +49,9 @@ export async function handleRegional({input,id,server,endpoint,request,fetcher,r
    if(!exact(input,['op','fields','photos'])||!exact(input.fields,FIELDS.map(f=>f[0]))||!exact(input.photos,EVIDENCE.map(f=>f[0])))stop(400,'invalid_request');const profile=await driver();await ready();const submissionId=rid(id);const old=await read('submissions',submissionId);if(ok(old))return reply(200,{ok:true,receipt:await receipt(old.body),existing:true});if(!missing(old))stop(503,'status_unavailable');
    let fields;try{fields=normalizeRegistration(input.fields);}catch{stop(400,'invalid_fields');}const town=townOf(fields.region);if(town!==townOf(profile.region))stop(400,'profile_town_mismatch');const a=await route(town);
    const photos=Object.fromEntries(EVIDENCE.map(([k])=>[k,{base64:input.photos[k]}]));if(!evidenceComplete(photos))stop(400,'invalid_evidence');let parts;try{parts=EVIDENCE.map(([k])=>{const b=Buffer.from(photos[k].base64,'base64');if(b.toString('base64')!==photos[k].base64||b[0]!==255||b[1]!==216||b.at(-2)!==255||b.at(-1)!==217)throw Error('jpeg');return b;});}catch{stop(400,'invalid_evidence');}if(parts.reduce((s,b)=>s+b.length,0)>4*1024*1024)stop(413,'evidence_too_large');
-   const points=await list('pickup_points');const matches=points.filter(p=>p.active===true&&p.archived!==true&&townOf(p.region)===town&&(norm(p.name)===norm(fields.pickupPoint)||p.$id===fields.pickupPoint));if(matches.length!==1)stop(400,'pickup_point_not_found');
+   const points=await list('pickup_points');const eligible=points.filter(p=>p.active===true&&p.archived!==true&&townOf(p.region)===town&&validId(p.$id));const byId=eligible.filter(p=>p.$id===fields.pickupPoint);const matches=byId.length?byId:eligible.filter(p=>norm(p.name)===norm(fields.pickupPoint));if(matches.length!==1)stop(400,'pickup_point_not_found');
    const drivers=await list('drivers');if(drivers.some(d=>plate(d.plate)===plate(fields.plate)||d.accountId===id))stop(409,'driver_already_registered');
-   let pdf;try{pdf=Buffer.from(await generate(fields,photos));}catch{stop(400,'invalid_evidence');}if(pdf.length>4*1024*1024+65536||pdf.subarray(0,5).toString()!=='%PDF-')stop(413,'evidence_too_large');
+   let pdf;try{pdf=Buffer.from(await generate({...fields,pickupPoint:matches[0].name},photos));}catch{stop(400,'invalid_evidence');}if(pdf.length>4*1024*1024+65536||pdf.subarray(0,5).toString()!=='%PDF-')stop(413,'evidence_too_large');
    const permissions=acl(a.teamId),manifest=hash(JSON.stringify([fields,parts.map(hash),a.teamId]));const refs=Object.fromEntries(keys.map((k,i)=>[k,rid(id,manifest,k)])),pdfId=rid(id,manifest,'pdf');
    const details={...fields,pickupPointId:matches[0].$id,evidenceFileId:pdfId,evidenceImages:refs};delete details.pickupPoint;const payload=JSON.stringify({kind:'taxi',details});if(payload.length>4096)stop(400,'invalid_fields');
    // All six uploads must succeed before a queue row is made visible. Retry uses the same file IDs.
