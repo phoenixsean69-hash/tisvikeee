@@ -3,12 +3,15 @@ import {Client,Account,ID,Functions,ExecutionMethod} from 'react-native-appwrite
 import {createAuthService} from '../features/auth/auth-core';
 import {decodeWorkspaceExecution} from '../features/auth/offline-account';
 // Public client configuration, no API keys or privileged services.
-let service, profileService;
+let service, profileService, regionalRegistrationService;
+const M07_MESSAGES={"regional_permissions_not_ready":"Regional security cutover not completed. Nothing was sent.","active_driver_required":"Sign in with an active driver account.","profile_town_mismatch":"Choose the town on your driver profile.","no_town_verifier":"No authorized verifier is available in this town. Your application has not been sent.","pickup_point_not_found":"Choose a current pickup point in your town using its registered name.","driver_already_registered":"A driver or plate already exists in the registry.","invalid_fields":"Check all registration fields.","invalid_evidence":"Check the five distinct, readable identity photographs.","evidence_too_large":"The evidence exceeds the pilot upload limit. Retake smaller photos.","evidence_upload_failed":"Evidence transfer incomplete. Keep the form open and retry.","evidence_conflict":"Evidence conflict. Contact support without sending documents externally.","assignment_changed":"Verifier assignment changed. Retry.","access_denied":"You are not the assigned reviewer.","already_reviewed":"Already reviewed. Refresh the queue.","review_attestation_required":"Complete the evidence comparison checklist.","incomplete_evidence":"All five evidence photographs and the PDF are required.","review_not_confirmed":"Review could not be confirmed. Refresh before retrying.","submission_not_confirmed":"Submission could not be confirmed. Use Check status before retrying."};
+async function regionalRun(functions,input){const result=await functions.createExecution({functionId:'tisvike-core',body:JSON.stringify(input),async:false,method:ExecutionMethod.POST});let value;try{value=JSON.parse(result.responseBody||'');}catch{throw Error('Registration service unavailable. Keep the form open and check status before retrying.');}if(result.status!=='completed'||result.responseStatusCode!==200||value?.ok!==true)throw Error(M07_MESSAGES[value?.error]||'Registration service unavailable. Check status before retrying.');return value;}
 export function getAuthService() {
   if(!service) {
     const client=new Client().setEndpoint("https://syd.cloud.appwrite.io/v1").setProject('tisvike').setPlatform("com.tisvike.uipreview");
     service=createAuthService(new Account(client),()=>ID.unique());
     const functions=new Functions(client);
+    regionalRegistrationService={run:input=>regionalRun(functions,input)};
     profileService={run:async(op,fields={})=>{
       const body=op==='get'?{op}:{op,role:fields.role,phone:fields.phone,region:fields.region};
       const execution=await functions.createExecution({functionId:'tisvike-core',body:JSON.stringify(body),async:false,method:ExecutionMethod.POST});
@@ -19,3 +22,5 @@ export function getAuthService() {
 }
 
 export function getProfileService(){getAuthService();return profileService;}
+
+export function getRegionalRegistrationService(){getAuthService();return regionalRegistrationService;}
