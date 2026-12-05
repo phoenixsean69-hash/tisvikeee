@@ -18,6 +18,10 @@ export function createHandler({fetcher=fetch,env=process.env}={}) {
    if(u.status!==200||u.body.status!==true||typeof u.body.$id!=='string'||!/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,35}$/.test(u.body.$id))return fail(401,'sign_in_required');
    const id=u.body.$id,server={'X-Appwrite-Key':key};
    let input;try{const raw=req.bodyText;if(typeof raw!=='string'||raw.length>6*1024*1024)return fail(400,'invalid_request');input=JSON.parse(raw);}catch(_){return fail(400,'invalid_request');}
+   // M12: authenticated own-vehicle details.
+   if(input?.op==='vehicle.get'){if(req.bodyText.length>2048)return fail(400,'invalid_request');const {handleDriverVehicle}=await import('./driver-vehicle.js');return await handleDriverVehicle({input,id,server,request,reply,fail});}
+   // M11B_ACTIVITY: read-only development activity.
+   if(input?.op==='activity.test.get'){if(req.bodyText.length>2048)return fail(400,'invalid_request');const {handleTestActivity}=await import('./test-activity.js');return await handleTestActivity({input,id,server,request,reply,fail});}
    // M08 availability operations
    if(input&&typeof input==='object'&&!Array.isArray(input)&&['availability.get','availability.on','availability.off','availability.summary'].includes(input.op)){
     if(req.bodyText.length>2048)return fail(400,'invalid_request');

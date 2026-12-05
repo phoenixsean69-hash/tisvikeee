@@ -27,6 +27,11 @@ import RolePanel from './src/screens/RolePanel';
 import useMobileRole from './src/features/auth/useMobileRole';
 import {accountRoute} from './src/features/auth/profile-core';
 import {DriverDashboard, DriverRideFlow, DriverTripHistory, DriverEarnings, DriverProfile} from './src/features/driver/DriverScreens';
+import DriverActivity from './src/features/driver/DriverActivity';
+import MyVehicle from './src/features/driver/MyVehicle';
+import useDriverData from './src/features/driver/useDriverData';
+// M12_DRIVER_WORKSPACE
+// M11B_ACTIVITY: development workspace only.
 import {DriverHeader,DriverBottomNav,DriverFontGate} from './src/features/driver/DriverUI';
 import {INITIAL_DRIVER_DEMO, reduceDriverDemo} from './src/features/driver/demo-state';
 import { configureShakeGate, shakeArmToken, consumeShakeArm, shakeArmSeconds, volumeGateAvailable, clearShakeArm } from './src/services/directAndroid';
@@ -46,6 +51,9 @@ export default function App() {
   const mobileAccount = useMobileAccount();
   const mobileRole = useMobileRole(mobileAccount);
   const mode = accountRoute(mobileAccount, mobileRole);
+  const testActivity = __DEV__ && mode==='driver' && mobileAccount.user?.id==='6b13b90900002349f633';
+  const activitySnapshot=useDriverData('activity',mobileAccount,testActivity);
+  const vehicleSnapshot=useDriverData('vehicle',mobileAccount,mode==='driver');
   const [guestAccess,setGuestAccess] = useState(false);
   const [driverDemo, setDriverDemo] = useState(INITIAL_DRIVER_DEMO);
   function driverEvent(event) { if (__DEV__ && mode==='driver') setDriverDemo(previous=>reduceDriverDemo(previous,event)); }
@@ -533,12 +541,12 @@ export default function App() {
   } else if (shownTab === 'home' && mode === 'driver') {
     screen = <DriverDashboard c={c} onNavigate={navigate} onTool={openTool} account={mobileAccount} demo={driverDemo} onEvent={driverEvent} />;
   } else if (shownTab === 'requests' && mode === 'driver') {
-    screen = <DriverRideFlow c={c} demo={driverDemo} onEvent={driverEvent} onNavigate={navigate} />;
+    screen = testActivity ? <DriverActivity key={mobileAccount.user.id+':requests'} kind="requests" snapshot={activitySnapshot}/> : <DriverRideFlow c={c} demo={driverDemo} onEvent={driverEvent} onNavigate={navigate} />;
   } else if (shownTab === 'earnings' && mode === 'driver') {
-    screen = <DriverEarnings c={c} />;
+    screen = testActivity ? <DriverActivity key={mobileAccount.user.id+':earnings'} kind="earnings" snapshot={activitySnapshot}/> : <DriverEarnings c={c} />;
   } else if (shownTab === 'trips') {
     screen = mode==='driver'
-      ? <DriverTripHistory c={c} demo={driverDemo} onEvent={driverEvent} onNavigate={navigate} />
+      ? (testActivity ? <DriverActivity key={mobileAccount.user.id+':trips'} kind="trips" snapshot={activitySnapshot}/> : <DriverTripHistory c={c} demo={driverDemo} onEvent={driverEvent} onNavigate={navigate} />)
       : <Journeys c={c} mode={mode} model={model} onRide={()=>ride(true)} />;
   } else if (shownTab === 'home') {
     screen = <Home c={c} trip={model.trip} onTool={openTool} onRide={() => ride(true)} onTrusted={() => ride(true)}
@@ -555,7 +563,9 @@ export default function App() {
       motionAvailable={motionAvailable} nativeAvailable={nativeReady()} lockStatus={lockStatus}
       onTest={() => armAlert('Test alarm', true)} onCancel={cancelAlert} />;
   } else if (feature) {
-    screen = feature==='vehicle-registration'&&mode==='driver'
+    screen = feature==='my-vehicle'&&mode==='driver'
+      ? <MyVehicle key={mobileAccount.user.id} snapshot={vehicleSnapshot} onRegister={()=>openTool('vehicle-registration')} onBack={()=>navigate('home')}/>
+      : feature==='vehicle-registration'&&mode==='driver'
       ? <RegisterVehicle key={mobileAccount.user.id} c={c} account={mobileAccount} onBack={()=>navigate('home')} notice={notice} />
       : feature === 'facts' || feature === 'assistant'
       ? <Feature key={feature} type={feature} c={c} goBack={() => setFeature(null)} onHelp={() => navigate('sos')} />

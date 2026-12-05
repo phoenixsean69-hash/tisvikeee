@@ -76,8 +76,10 @@ export function createWorkspaceController({storage,auth,profile,validateProfile,
   if(booting||mutating)return Promise.resolve(false);if(refreshing)return refreshing;
   const t=++epoch;
   // Do not tear down a valid local workspace during background validation.
-  if(snapshot&&state.user?.id===snapshot.user.id)emit(cached(snapshot,'Checking saved account in the background.'));
-  else if(state.status!=='signedOut')emit({...state,onlineConfirmed:false});
+  if(snapshot&&state.user?.id===snapshot.user.id){
+   // Preserve a confirmed driver workspace while foreground revalidation is in flight. Actual rejection still clears it.
+   if(!(state.status==='signedIn'&&state.onlineConfirmed&&snapshot.profile.role==='driver'))emit(cached(snapshot,'Checking saved account in the background.'));
+  }else if(state.status!=='signedOut')emit({...state,onlineConfirmed:false});
   const job=check(t).finally(()=>{if(refreshing===job)refreshing=null;});refreshing=job;return job;
  }
  async function start(){
