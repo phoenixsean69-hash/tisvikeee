@@ -380,14 +380,16 @@ class SafetyMonitorService : Service(), SensorEventListener, LocationListener {
     if (token == 0 || token != previousShakeToken) resetShake()
     previousShakeToken = token
     if (token != 0 && prefs.getBoolean("shake", true)) {
-      if (firstShakeAt > 0 && at - firstShakeAt > 4000L) resetShake()
+      // TISVIKE_FAST_GENTLE_SHAKE_V1
+      val gentle = prefs.getBoolean("gentle", true)
+      if (firstShakeAt > 0 && at - firstShakeAt > (if (gentle) 5000L else 4000L)) resetShake()
       var axis = 0
       for (i in 1..2) if (abs(displacement[i]) > abs(displacement[axis])) axis = i
-      val gentle = prefs.getBoolean("gentle", true)
+      if (gentle && shakeCount > 0) axis = axisOfShake
       val sign = if (displacement[axis] > 0) 1 else -1
-      if ((lastShakeAt == 0L || at - lastShakeAt >= 245L) &&
-        abs(displacement[axis]) >= (if (gentle) .30f else .62f) &&
-        jerk >= (if (gentle) .12f else .23f)) {
+      if ((lastShakeAt == 0L || at - lastShakeAt >= (if (gentle) 180L else 245L)) &&
+        abs(displacement[axis]) >= (if (gentle) .22f else .62f) &&
+        jerk >= (if (gentle) .08f else .23f)) {
         if (shakeCount == 0) {
           shakeCount = 1; axisOfShake = axis; signOfShake = sign; firstShakeAt = at; lastShakeAt = at
         } else if (axis == axisOfShake && sign != signOfShake) {

@@ -9,8 +9,8 @@
  */
 export function createMotionDetector({ onShake, onFall, sensitivity = 'gentle', shakeToken = () => 1, fallEnabled = () => true } = {}) {
   const gentle = sensitivity !== 'standard';
-  const pulseThreshold = gentle ? 0.30 : 0.62; // g, high-pass acceleration
-  const jerkThreshold = gentle ? 0.12 : 0.23; // g change since last sample
+  const pulseThreshold = gentle ? 0.22 : 0.62; // g, high-pass acceleration
+  const jerkThreshold = gentle ? 0.08 : 0.23; // g change since last sample
   let grav = null;
   let previous = null;
   let shakeCount = 0;
@@ -59,12 +59,13 @@ export function createMotionDetector({ onShake, onFall, sensitivity = 'gentle', 
     const token = shakeToken();
     if (token !== previousToken || !token) resetSequence();
     previousToken = token;
-    if (firstShakeAt && at - firstShakeAt > 4000) resetSequence();
+    if (firstShakeAt && at - firstShakeAt > (gentle ? 5000 : 4000)) resetSequence();
 
-    const axis = movement.reduce((best, v, k) => Math.abs(v) > Math.abs(movement[best]) ? k : best, 0);
+    // TISVIKE_FAST_GENTLE_SHAKE_V1: tolerate changes in dominant axis; still require reversal on initial axis.
+    const axis = gentle && shakeCount ? shakeAxis : movement.reduce((best, v, k) => Math.abs(v) > Math.abs(movement[best]) ? k : best, 0);
     const displacement = Math.abs(movement[axis]);
     const sign = movement[axis] > 0 ? 1 : -1;
-    const spacing = !lastShakeAt || at - lastShakeAt >= 245;
+    const spacing = !lastShakeAt || at - lastShakeAt >= (gentle ? 180 : 245);
     if (token && spacing && displacement >= pulseThreshold && jerk >= jerkThreshold) {
       if (!shakeCount) {
         shakeCount = 1;

@@ -42,7 +42,7 @@ class LockedVolumeUpService : AccessibilityService() {
       heldSince = -1L
       // Require both physical edges and a complete hold; a missing release never arms.
       if (!event.isCanceled && started >= 0L && event.downTime == started &&
-          event.eventTime - started in 2000L..10000L && eligible() &&
+          event.eventTime - started in 1000L..10000L /* TISVIKE_FAST_GENTLE_SHAKE_V1 */ && eligible() &&
           heldTestOnly == prefs.getBoolean("testOnly", false)) {
         VolumeShakeGate.configure(2)
         val locked = (getSystemService(Context.KEYGUARD_SERVICE) as KeyguardManager).isKeyguardLocked ||
