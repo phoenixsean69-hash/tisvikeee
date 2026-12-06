@@ -402,7 +402,7 @@ export default function App() {
             notice(dryRun?'Lock-screen TEST active - button only':'Lock-screen LIVE monitoring - button only',dryRun?'Offline voice is unavailable. This test uses the I AM OK notification button only and cannot send SMS or make calls.':'Voice cancellation is OFF. Use the I AM OK notification button to cancel. Your approved SMS/call actions are enabled.');
             return;
           }
-          notice(dryRun?'Lock-screen TEST active':'Lock-screen LIVE monitoring started',dryRun?'While Tisvike is open, hold volume up for one second, then lock and shake within 20 seconds. Test only: no SMS or calls. Hardware hold and lock-screen behavior require device verification.':'A persistent Tisvike notification should now appear. Enabled emergency actions are attempted after an unanswered check. Android may stop the service.');
+          notice(dryRun?'Lock-screen TEST active':'Lock-screen LIVE monitoring started',dryRun?'While Tisvike is open, hold Volume UP until it vibrates, then lock and shake within 20 seconds. Test only: no SMS or calls. Hardware hold and lock-screen behavior require device verification.':'A persistent Tisvike notification should now appear. Enabled emergency actions are attempted after an unanswered check. Android may stop the service.');
         })},
       ]);
   }
@@ -420,7 +420,7 @@ export default function App() {
     if (field === 'testMotion') {
       cancelAlert();
       patch({ safety: { ...model.safety, testMotion: value, enabled: false } });
-      if (value) notice('Motion test active', 'While Tisvike is open, hold volume up for one second, then shake three times within 20 seconds. The audio/countdown test NEVER sends SMS or places calls.');
+      if (value) notice('Motion test active', 'While Tisvike is open, hold Volume UP until it vibrates, then shake three times within 20 seconds. The audio/countdown test NEVER sends SMS or places calls.');
       return;
     }
     if (field === 'enabled' && value) { enableAutomaticAlerts(); return; }

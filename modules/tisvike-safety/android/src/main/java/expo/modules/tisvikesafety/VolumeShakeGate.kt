@@ -10,6 +10,16 @@ object VolumeShakeGate {
     val safe = if (next == 1 || next == 2) next else 0
     if (mode != safe) { until = 0L; mode = safe }
   }
+  // TISVIKE_VOLUME_HOLD_700_V1: shared press identity across MainActivity and Accessibility.
+  // Do not clear on consumption: a late repeat/release of the same press cannot re-arm.
+  private var lastVolumePress = -1L
+  @Synchronized fun armVolumePress(downTime: Long, native: Boolean = false): Boolean {
+    if (downTime < 0L || downTime <= lastVolumePress) return false
+    if (native) configure(2)
+    if (!arm()) return false
+    lastVolumePress = downTime
+    return true
+  }
   @Synchronized fun canArm(): Boolean = mode != 0
   @Synchronized fun arm(): Boolean {
     if (mode == 0) return false

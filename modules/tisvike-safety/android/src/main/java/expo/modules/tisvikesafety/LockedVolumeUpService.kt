@@ -14,8 +14,8 @@ import android.view.accessibility.AccessibilityEvent
 
 /** User-enabled key observation only. No window content, key logging, or event consumption. */
 class LockedVolumeUpService : AccessibilityService() {
-  private var heldSince = -1L
-  private var heldTestOnly = false
+  // TISVIKE_VOLUME_HOLD_700_V1
+  private val hold = VolumeHoldPolicy()
   private val prefs by lazy { getSharedPreferences(SafetyMonitorService.PREFS, Context.MODE_PRIVATE) }
   private fun eligible(): Boolean {
     val now = SystemClock.elapsedRealtime()
@@ -30,31 +30,29 @@ class LockedVolumeUpService : AccessibilityService() {
       !prefs.getBoolean("checking", false) && beat > 0L && now - beat in 0L..11999L
   }
   override fun onAccessibilityEvent(event: AccessibilityEvent?) { /* No event content used. */ }
-  override fun onInterrupt() { heldSince = -1L }
-  override fun onDestroy() { heldSince = -1L; super.onDestroy() }
+  override fun onInterrupt() { hold.reset() }
+  override fun onDestroy() { hold.reset(); super.onDestroy() }
   override fun onKeyEvent(event: KeyEvent): Boolean {
     if (event.keyCode != KeyEvent.KEYCODE_VOLUME_UP) return false
+    val testOnly = prefs.getBoolean("testOnly", false)
+    val allowed = eligible() && !VolumeCallGate.canArm()
     if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
-      heldSince = if (eligible()) event.downTime else -1L
-      heldTestOnly = prefs.getBoolean("testOnly", false)
-    } else if (event.action == KeyEvent.ACTION_UP) {
-      val started = heldSince
-      heldSince = -1L
-      // Require both physical edges and a complete hold; a missing release never arms.
-      if (!event.isCanceled && started >= 0L && event.downTime == started &&
-          event.eventTime - started in 1000L..10000L /* TISVIKE_FAST_GENTLE_SHAKE_V1 */ && eligible() &&
-          heldTestOnly == prefs.getBoolean("testOnly", false)) {
-        VolumeShakeGate.configure(2)
+      hold.down(event.downTime, allowed && !event.isCanceled, testOnly)
+    } else if (event.action == KeyEvent.ACTION_UP ||
+               (event.action == KeyEvent.ACTION_DOWN && event.repeatCount > 0)) {
+      // A repeat at/after 700ms proves the hold is continuing. If Android supplies
+      // no repeats, use a matching release as fallback. Never arm on an orphan event.
+      val confirmed = hold.observe(event.downTime, event.eventTime,
+        event.action == KeyEvent.ACTION_UP, event.isCanceled, allowed, testOnly)
+      if (confirmed && VolumeShakeGate.armVolumePress(event.downTime, true)) {
         val locked = (getSystemService(Context.KEYGUARD_SERVICE) as KeyguardManager).isKeyguardLocked ||
           !(getSystemService(Context.POWER_SERVICE) as PowerManager).isInteractive
-        if ((locked || VolumeShakeGate.token(2) == 0) && VolumeShakeGate.arm()) {
-          prefs.edit().putString("lastEvent", if (locked) "Locked Volume UP armed for 20 seconds" else "Background Volume UP armed for 20 seconds").apply()
-          try {
-            val v = getSystemService(Context.VIBRATOR_SERVICE) as Vibrator
-            if (Build.VERSION.SDK_INT >= 26) v.vibrate(VibrationEffect.createOneShot(120L, VibrationEffect.DEFAULT_AMPLITUDE))
-            else v.vibrate(120L)
-          } catch (_: Exception) { }
-        }
+        prefs.edit().putString("lastEvent", if (locked) "Locked Volume UP armed for 20 seconds" else "Background Volume UP armed for 20 seconds").apply()
+        try {
+          val v = getSystemService(Context.VIBRATOR_SERVICE) as Vibrator
+          if (Build.VERSION.SDK_INT >= 26) v.vibrate(VibrationEffect.createOneShot(120L, VibrationEffect.DEFAULT_AMPLITUDE))
+          else v.vibrate(120L)
+        } catch (_: Exception) { }
       }
     }
     return false // Never consume volume keys or interfere with other apps.
