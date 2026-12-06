@@ -1,0 +1,3 @@
+const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
+const dir=path.join(__dirname,'..',"modules/tisvike-safety/android/src/main/java/expo/modules/tisvikesafety/");const p=fs.readFileSync(path.join(dir,'SafetyVoicePolicy.kt'),'utf8'),s=fs.readFileSync(path.join(dir,'SafetyMonitorService.kt'),'utf8');
+assert(p.includes('texts.all')&&p.includes('scores[0] < 0.90f'));assert(s.includes('SafetyVoicePolicy.accepts(texts, scores)'));assert(s.includes('stopSpeech()'));assert(s.includes('if (prefs.getBoolean("testOnly", false)) {'));assert(s.includes('handler.postDelayed(timeout, 15000L)'));console.log('PASS: conservative voice policy, fixed timeout, native test-only dispatch guard (source checks, not device validation)');

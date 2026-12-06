@@ -378,29 +378,41 @@ export default function App() {
     if (!nativeReady()) { notice('Native module missing', nativeDiagnostic()); return; }
     Alert.alert(dryRun?'Start safe lock-screen test?':'Start REAL lock-screen safety monitoring?',
       dryRun?'This TEST plays the voice, displays an I AM OK notification and finishes after 15 seconds. NO SMS or calls can be made. Persistent monitoring uses extra battery.':
-      `Tisvike will show a persistent notification and use extra battery. An armed shake or possible fall may attempt ${model.safety.automaticSms?'SMS':''}${model.safety.automaticSms&&model.safety.automaticCall?' and ':''}${model.safety.automaticCall?'calling':''} after a 15-second audible check. Cancel from the lock-screen notification. Android restrictions may interrupt monitoring; charges may apply.`,[
+      `Tisvike will show a persistent notification and use extra battery. An armed shake or possible fall may attempt ${model.safety.automaticSms?'SMS':''}${model.safety.automaticSms&&model.safety.automaticCall?' and ':''}${model.safety.automaticCall?'calling':''} after a 15-second audible check. Cancel from the lock-screen notification. ${model.safety.voiceCheck?"Voice cancellation is experimental; the microphone listens after the prompt. Nearby speech may be mistaken for yours. ":""}Android restrictions may interrupt monitoring; charges may apply.`,[
         {text:'Not now',style:'cancel'},
         {text:'I agree - start',onPress:()=>execute(async()=>{
           if(contactEditing.current || JSON.stringify(currentModel.current.contacts)!==JSON.stringify(model.contacts) || JSON.stringify(currentModel.current.safety)!==JSON.stringify(model.safety)) throw Error('Safety configuration changed. Confirm again.');
-          await startLockMonitoring(emergencyContacts, model.safety, dryRun, chosenSafetyLocation());
+          // SAFETY_VOICE_RECOVERY_V1
+          const monitorRequest = await startLockMonitoring(emergencyContacts, model.safety, dryRun, chosenSafetyLocation());
+          const voiceFallback = monitorRequest === 'monitor_requested_voice_fallback';
           // Native service may need a moment before writing its heartbeat.
           await new Promise(resolve=>setTimeout(resolve,1400));
           const status=await refreshLockStatus();
           if (!status.active) { await stopLockMonitoring(); throw new Error('Android has not confirmed monitoring. Check notification settings and try again.'); }
-          patch({safety:{...model.safety,enabled:false,testMotion:false,automaticSms:model.safety.automaticSms,automaticCall:model.safety.automaticCall,lockMonitoring:true}});
-          notice(dryRun?'Lock-screen TEST active':'Lock-screen LIVE monitoring started',dryRun?'While Tisvike is open, hold volume down for 2 seconds, then lock and shake within 20 seconds. Test only: no SMS or calls. Hardware hold and lock-screen behavior require device verification.':'A persistent Tisvike notification should now appear. Enabled emergency actions are attempted after an unanswered check. Android may stop the service.');
+          patch({safety:{...model.safety,enabled:false,testMotion:false,automaticSms:model.safety.automaticSms,automaticCall:model.safety.automaticCall,voiceCheck:voiceFallback?false:model.safety.voiceCheck,lockMonitoring:true}});
+          if(voiceFallback){
+            notice(dryRun?'Lock-screen TEST active - button only':'Lock-screen LIVE monitoring - button only',dryRun?'Offline voice is unavailable. This test uses the I AM OK notification button only and cannot send SMS or make calls.':'Voice cancellation is OFF. Use the I AM OK notification button to cancel. Your approved SMS/call actions are enabled.');
+            return;
+          }
+          notice(dryRun?'Lock-screen TEST active':'Lock-screen LIVE monitoring started',dryRun?'While Tisvike is open, hold volume up for 2 seconds, then lock and shake within 20 seconds. Test only: no SMS or calls. Hardware hold and lock-screen behavior require device verification.':'A persistent Tisvike notification should now appear. Enabled emergency actions are attempted after an unanswered check. Android may stop the service.');
         })},
       ]);
   }
   function changeSafety(field, value) {
     if(field==='enabled' && !value && lockStatus.active && !lockStatus.testOnly){ void toggleLockMonitor('stop'); return; }
-    if (lockStatus.active && ['testMotion', 'enabled', 'shake', 'fall', 'shakeSensitivity', 'automaticSms', 'automaticCall'].includes(field)) {
+    if (lockStatus.active && ['testMotion', 'enabled', 'shake', 'fall', 'shakeSensitivity', 'automaticSms', 'automaticCall', 'voiceCheck'].includes(field)) {
       notice('Stop monitoring first', 'Stop the native lock-screen monitor before changing safety settings or starting a motion test.'); return;
+    }
+    // SAFETY_VOICE_CHECK_V1
+    if (field === 'voiceCheck' && value) {
+      Alert.alert('Enable experimental voice cancellation?', 'The microphone listens only during a safety check. Nearby voices may be mistaken for yours. Test before relying on this. Unclear speech or no response will not cancel an alert. The I AM OK button remains available.', [
+        {text:'Cancel',style:'cancel'}, {text:'Enable',onPress:()=>{if(!lockStatus.active)patch({safety:{...currentModel.current.safety,voiceCheck:true}})}}
+      ]); return;
     }
     if (field === 'testMotion') {
       cancelAlert();
       patch({ safety: { ...model.safety, testMotion: value, enabled: false } });
-      if (value) notice('Motion test active', 'While Tisvike is open, hold volume down for 2 seconds, then shake three times within 20 seconds. The audio/countdown test NEVER sends SMS or places calls.');
+      if (value) notice('Motion test active', 'While Tisvike is open, hold volume up for 2 seconds, then shake three times within 20 seconds. The audio/countdown test NEVER sends SMS or places calls.');
       return;
     }
     if (field === 'enabled' && value) { enableAutomaticAlerts(); return; }
@@ -632,7 +644,7 @@ export default function App() {
           <Brand c={c} onPress={() => navigate('home')} />
           <View style={{ alignItems: 'flex-end' }}>
             <Label color={model.safety.enabled ? c.red : c.orange} size={11} weight="900">{lockStatus.active?(lockStatus.testOnly?'LOCK TEST ONLY':'LOCK MONITOR ON'):model.safety.testMotion&&appActive&&motionAvailable?'MOTION TEST ON':model.safety.enabled&&appActive&&motionAvailable?'SOS MONITOR ON':'SAFETY TOOLS'}</Label>
-            <Label color={c.muted} size={10}>{busy?'Working...':shakeSeconds>0?`Shake armed: ${shakeSeconds}s`:lockStatus.active?'Native service active':(model.safety.testMotion||model.safety.enabled)?'Hold volume down to arm shake':'Not monitoring'}</Label>
+            <Label color={c.muted} size={10}>{busy?'Working...':shakeSeconds>0?`Shake armed: ${shakeSeconds}s`:lockStatus.active?'Native service active':(model.safety.testMotion||model.safety.enabled)?'Hold volume up to arm shake':'Not monitoring'}</Label>
           </View>
         </View>}
       </View>:null}

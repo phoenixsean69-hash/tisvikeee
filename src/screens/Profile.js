@@ -1,8 +1,28 @@
+import { requireOptionalNativeModule } from 'expo-modules-core';
 import React, { useState } from 'react';
-import { View, Pressable, Alert } from 'react-native';
+import { View, Pressable, Alert , Linking } from 'react-native';
 import { Label, Action, Card, ScreenHeading, SectionLabel, Field, MiniButton, SettingSwitch, ToolRow } from '../components/UI';
 import { normalizePhone, normalizeDialNumber } from '../data/store';
 import PlacePicker from './PlacePicker';
+
+// TISVIKE_BACKGROUND_VOLUME_UP_V1
+function BackgroundVolumeShortcut({c}) {
+  const native = requireOptionalNativeModule('TisvikeSafety');
+  const [enabled,setEnabled] = useState(()=>{try { return typeof native?.backgroundVolumeUpEnabled === 'function' ? native.backgroundVolumeUpEnabled() : null; } catch (_) { return null; }});
+  function save(value) {
+    try { setEnabled(native.setBackgroundVolumeUpEnabled(value) === true); }
+    catch (e) { Alert.alert('Shortcut setting unavailable',e.message || 'Open Tisvike again.'); }
+  }
+  function toggle(value) {
+    if (!value) { save(false); return; }
+    Alert.alert('Allow shortcut in other apps?','While a native safety monitor is active, the optional Tisvike Accessibility service can observe Volume UP holds even when another app is open. It does not read screens, collect typed text or save key history. Normal volume controls stay available. This setting can be disabled at any time.',[{text:'Cancel',style:'cancel'},{text:'Allow',onPress:()=>save(true)}]);
+  }
+  return <Card c={c} style={{marginTop:10}}>
+    <Label color={c.ink} size={16} weight="900">Background Volume UP shortcut</Label>
+    <Label color={c.muted} size={13} style={{marginVertical:8}}>Optional. Works in other apps when the native monitor and Tisvike Accessibility shortcut are active and Android delivers the key events. Hold Volume UP for two seconds and release, then shake within 20 seconds. Test before relying on it.</Label>
+    {enabled===null ? <Label color={c.orange} size={13}>Install the updated Android APK to enable this option.</Label> : <SettingSwitch c={c} title="Allow arming in other apps" description="Keep safety monitoring active" value={enabled} onValueChange={toggle}/>}
+  </Card>;
+}
 
 function Person({ c, item, onDelete, onCall }) {
   return <Card c={c} style={{ flexDirection: 'row', alignItems: 'center', gap: 11, marginBottom: 9, paddingVertical: 13 }}>
@@ -113,6 +133,7 @@ export default function Profile({ c, model, patch, onChangeContacts, onFeature, 
       <Card c={c} style={{marginTop:10}} bg={lockStatus?.active?c.greenSoft:c.white}>
         <Label color={c.ink} size={17} weight="900">Lock-screen monitor: {lockStatus?.active?(lockStatus.testOnly?'TEST ACTIVE':'LIVE ACTIVE'):'OFF'}</Label>
         <Label color={c.muted} size={12} style={{marginTop:6}}>{lockStatus?.active?'Monitoring uses a persistent Android notification. Lock the phone to test.':'Only starts after your permission and confirmation. Does not start automatically after reboot.'}</Label>
+        {lockStatus?.testOnly && lockStatus?.voiceTranscript?<Label color={c.ink} size={14} style={{marginTop:7}}>Heard: {lockStatus.voiceTranscript}</Label>:null}
         {lockStatus?.lastEvent?<Label color={c.muted} size={12} style={{marginTop:7}}>Last native event: {lockStatus.lastEvent}</Label>:null}
         <View style={{marginTop:13}}>
           {lockStatus?.active ? <Action c={c} title="Stop lock-screen monitoring" tone="outline" height={69} onPress={()=>onLockMonitor('stop')}/> : <>
@@ -124,12 +145,21 @@ export default function Profile({ c, model, patch, onChangeContacts, onFeature, 
       <Card c={c} style={{ marginTop: 10 }}>
         <SettingSwitch c={c} title="Motion test only - no SMS or calls" description="Try your voice check without contacting anyone" value={model.safety.testMotion} onValueChange={v => onChangeSafety('testMotion', v)} />
         <SettingSwitch c={c} title="Enable automatic SOS" description="Native monitoring; opt in to calls and/or texts after the voice check" value={!!(lockStatus?.active&&!lockStatus?.testOnly)} onValueChange={v => onChangeSafety('enabled', v)} />
-        <SettingSwitch c={c} title="Triple-shake detection" description="Hold volume down for 2 seconds, then shake three times within the 20-second arming window." value={model.safety.shake} onValueChange={v => onChangeSafety('shake', v)} />
+        {/* SAFETY_VOICE_CHECK_V1 */}
+        <SettingSwitch c={c} title="Voice response to safety check" description="Experimental offline transcription. Say I am OK after the prompt. Test using the lock-screen monitor first." value={model.safety.voiceCheck===true} onValueChange={v=>onChangeSafety('voiceCheck',v)} />
+        <SettingSwitch c={c} title="Triple-shake detection" description="Hold volume up for 2 seconds, then shake three times within the 20-second arming window." value={model.safety.shake} onValueChange={v => onChangeSafety('shake', v)} />
         <SettingSwitch c={c} title="Gentle shake sensitivity" description="Lower motion threshold; may trigger from daily activity" value={model.safety.shakeSensitivity !== 'standard'} onValueChange={v => onChangeSafety('shakeSensitivity', v ? 'gentle' : 'standard')} />
         <SettingSwitch c={c} title="Possible fall detection" description="Free fall, impact and stillness heuristic" value={model.safety.fall} onValueChange={v => onChangeSafety('fall', v)} />
         <SettingSwitch c={c} title="Automatic SMS after no response" description="Send real SMS to contacts after the voice check" value={model.safety.automaticSms} onValueChange={v => onChangeSafety('automaticSms', v)} />
         <SettingSwitch c={c} title="Call first contact if no response" description="Automatic phone call after 15 seconds; independent of SMS" value={model.safety.automaticCall} onValueChange={v => onChangeSafety('automaticCall', v)} />
       </Card>
+      {/* TISVIKE_LOCKED_VOLUME_UP_V1 */}
+      <Card c={c} style={{marginTop:10}}>
+        <Label color={c.ink} size={16} weight="900">Locked Volume UP shortcut</Label>
+        <Label color={c.muted} size={13} style={{marginVertical:8}}>Optional. After starting the native monitor, hold Volume UP for two seconds and release while locked, then shake within 20 seconds after the vibration. Some phones do not deliver keys while asleep. Test before relying on it.</Label>
+        <Action c={c} title="Configure locked shortcut" tone="outline" onPress={()=>Alert.alert('Allow locked safety shortcut?','Android Accessibility lets Tisvike observe hardware key events. Tisvike uses only Volume UP holds to arm an active safety monitor while locked. No screen content, typed text or key history is collected or sent. Other keys and normal volume adjustment are untouched. This is optional. You can disable it in Android Settings at any time.',[{text:'Not now',style:'cancel'},{text:'Continue to Settings',onPress:()=>Linking.sendIntent('android.settings.ACCESSIBILITY_SETTINGS').catch(()=>Alert.alert('Open Android Settings','Search Accessibility and select Tisvike locked safety shortcut.'))}])}/>
+      </Card>
+      <BackgroundVolumeShortcut c={c}/>
       <SectionLabel c={c} title="Recent safety requests" right={`${model.safetyEvents.length}`} />
       {model.safetyEvents.length ? model.safetyEvents.slice(0, 3).map((event, idx) => (
         <Card c={c} key={`${event.at}-${idx}`} style={{ marginBottom: 8 }}>

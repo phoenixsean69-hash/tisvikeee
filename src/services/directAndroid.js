@@ -1,4 +1,4 @@
-import { Linking, PermissionsAndroid, Platform } from 'react-native';
+import { Alert, Linking, PermissionsAndroid, Platform } from 'react-native';
 import { requireOptionalNativeModule } from 'expo-modules-core';
 import * as Location from 'expo-location';
 import { normalizePhone } from '../data/store';
@@ -44,7 +44,7 @@ export async function speakStayPut() {
   try { await native.speakStayPut(); return true; } catch (_) { return false; }
 }
 export const nativeSafetyLocationAvailable = () => typeof native?.startLockMonitoringWithFallback === 'function';
-export async function startLockMonitoring(contacts, {shake=true,fall=true,shakeSensitivity='gentle',automaticSms=true,automaticCall=false}={}, testOnly=false, fallback=null) {
+export async function startLockMonitoring(contacts, {shake=true,fall=true,shakeSensitivity='gentle',automaticSms=true,automaticCall=false,voiceCheck=false}={}, testOnly=false, fallback=null) {
   if (!nativeReady() || typeof native.smsReceiptSnapshot!=='function') throw new Error('Install the new Safety Engine development APK first.');
   if (shake && !volumeGateAvailable()) throw new Error('Rebuild the Android APK before enabling shake monitoring.');
   const phoneNumbers=contacts.map(c=>normalizePhone(c.phone)).filter(Boolean);
@@ -63,13 +63,42 @@ export async function startLockMonitoring(contacts, {shake=true,fall=true,shakeS
     });
     if (notify!==PermissionsAndroid.RESULTS.GRANTED) throw new Error('Allow notifications so you can cancel the alert while the screen is locked.');
   }
+  // SAFETY_VOICE_CHECK_V1
+  // SAFETY_VOICE_RECOVERY_V1: optional voice capability must not silently change the approved mode.
+  let voiceFallback = false;
+  async function approveButtonOnly(reason) {
+    const accepted = await new Promise(resolve => Alert.alert(
+      'Voice safety check unavailable',
+      reason + '\n\n' + (testOnly ? 'Continue a button-only test? No SMS or calls will be made.' : 'Continue with automatic SOS using the I AM OK button only? Voice responses will NOT cancel alerts. Your selected SMS/call actions still apply.'),
+      [{text:'Cancel',style:'cancel',onPress:()=>resolve(false)}, {text:'Continue without voice',onPress:()=>resolve(true)}],
+      {cancelable:true,onDismiss:()=>resolve(false)}
+    ));
+    if (!accepted) throw Error('Monitoring was not started. Voice cancellation is unavailable.');
+    voiceFallback = true;
+  }
+  if(voiceCheck){
+    if(typeof native.startLockMonitoringVoice!=='function')throw Error('Install the voice safety check APK first.');
+    const mic=await PermissionsAndroid.request(PermissionsAndroid.PERMISSIONS.RECORD_AUDIO);
+    if(mic!==PermissionsAndroid.RESULTS.GRANTED)await approveButtonOnly('Microphone access was not granted.');
+  }
   const args=[phoneNumbers,!testOnly&&automaticSms,!testOnly&&automaticCall,shake,fall,shakeSensitivity,testOnly];
   const selected=!testOnly&&fallback?validSafetyFallback(fallback):null;
+  if(voiceCheck && !voiceFallback){
+    try { return await native.startLockMonitoringVoice(...args,selected?JSON.stringify(selected):''); }
+    catch (e) {
+      // This exact native preflight rejection happens BEFORE the monitor is armed.
+      // Never retry an arbitrary native failure or an uncertain service start.
+      if(!String(e?.message || e).includes('Offline speech recognition unavailable; turn off voice safety check to use button-only monitoring')) throw e;
+      await approveButtonOnly('Android does not report a compatible on-device speech recognizer. No voice responses can be transcribed on this monitor.');
+    }
+  }
   if(selected){
     if(!nativeSafetyLocationAvailable())throw Error('This APK cannot use a locked safety location in automatic SOS. Install the new APK or unlock the location before starting monitoring. Manual SOS still supports it.');
-    return native.startLockMonitoringWithFallback(...args.slice(0,6),JSON.stringify(selected));
+    const result = await native.startLockMonitoringWithFallback(...args.slice(0,6),JSON.stringify(selected));
+    return voiceFallback ? "monitor_requested_voice_fallback" : result;
   }
-  return native.startLockMonitoring(...args);
+  const result = await native.startLockMonitoring(...args);
+  return voiceFallback ? "monitor_requested_voice_fallback" : result;
 }
 export async function stopLockMonitoring() {
   if (!nativeReady()) throw new Error('Native module missing.');

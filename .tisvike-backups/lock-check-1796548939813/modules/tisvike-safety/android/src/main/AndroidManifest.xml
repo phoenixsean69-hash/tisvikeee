@@ -1,0 +1,29 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+  <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+  <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
+  <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION" />
+  <uses-permission android:name="android.permission.WAKE_LOCK" />
+  <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+  <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+  <queries><intent><action android:name="android.intent.action.TTS_SERVICE" /></intent><intent><action android:name="android.speech.RecognitionService" /></intent></queries>
+  <uses-permission android:name="android.permission.RECORD_AUDIO" />
+  <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
+  <application>
+    <receiver android:name="expo.modules.tisvikesafety.SafeNowWidget" android:exported="true" android:label="Tisvike Safe Now">
+      <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+      <meta-data android:name="android.appwidget.provider" android:resource="@xml/tisvike_safe_now_widget_info" />
+    </receiver>
+    <receiver android:name="expo.modules.tisvikesafety.SmsReceiptReceiver" android:exported="false" />
+    <service
+      android:name="expo.modules.tisvikesafety.SafetyMonitorService"
+      android:exported="false"
+      android:stopWithTask="false"
+      android:foregroundServiceType="specialUse|location|microphone">
+      <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+        android:value="User-armed personal safety motion monitoring while the screen is locked; audible check-in and SOS notification cancellation" />
+    </service>
+    <service android:name="expo.modules.tisvikesafety.InzwiService" android:exported="false" android:stopWithTask="true" android:foregroundServiceType="microphone" />
+  </application>
+</manifest>
+
+<!-- SAFETY_VOICE_CHECK_V1 -->

@@ -4,7 +4,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 const KEY = '@tisvike/local-mvp-v2';
 const baseSafety = {
   enabled: false, testMotion: false, shake: true, fall: true,
-  shakeSensitivity: 'gentle', automaticSms: true, automaticCall: false,
+  shakeSensitivity: 'gentle', automaticSms: true, automaticCall: false, voiceCheck: false, // SAFETY_VOICE_CHECK_V1
   lockMonitoring: false, consentedV32: false,
 };
 export const EMPTY_DATA = {
@@ -66,7 +66,7 @@ export function cleanData(input) {
       testMotion: safety.testMotion === true,
       shake: safety.shake !== false, fall: safety.fall !== false,
       shakeSensitivity: safety.shakeSensitivity === 'standard' ? 'standard' : 'gentle',
-      automaticSms: safety.automaticSms !== false, automaticCall: safety.automaticCall === true,
+      automaticSms: safety.automaticSms !== false, automaticCall: safety.automaticCall === true, voiceCheck: safety.voiceCheck === true,
       // Never silently enable a foreground service from migrated settings.
       // Explicit opt-in occurs through the native "Start lock-screen monitor" action.
       lockMonitoring: safety.lockMonitoring === true,

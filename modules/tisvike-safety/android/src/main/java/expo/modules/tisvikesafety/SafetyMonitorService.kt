@@ -27,6 +27,9 @@ import kotlin.math.sqrt
  */
 class SafetyMonitorService : Service(), SensorEventListener, LocationListener {
   companion object {
+    // SAFETY_VOICE_CHECK_V1
+    @Volatile var voiceTranscript = ""
+      private set
     const val PREFS = "tisvike_native_safety_v34"
     const val ACTION_START = "expo.modules.tisvikesafety.START"
     const val ACTION_CANCEL = "expo.modules.tisvikesafety.CANCEL"
@@ -47,6 +50,23 @@ class SafetyMonitorService : Service(), SensorEventListener, LocationListener {
   private var pending = false
   private var netCoreEvent: Incident? = null
   private var voice: MediaPlayer? = null
+  private var speech: SafetyVoiceCheck? = null
+  private var voiceEpoch = 0L
+  private var voiceDeadline = 0L
+  private fun voiceEnabled() = prefs.getBoolean("voiceCheck", false)
+  private fun stopSpeech() { voiceEpoch++; speech?.close(); speech = null }
+  private fun beginVoiceResponse(epoch: Long) {
+    if (!pending || epoch != voiceEpoch || !voiceEnabled() || SystemClock.elapsedRealtime() >= voiceDeadline) return
+    val checker = SafetyVoiceCheck(this, { texts, scores ->
+      if (pending && epoch == voiceEpoch && SystemClock.elapsedRealtime() < voiceDeadline) {
+        if (prefs.getBoolean("testOnly", false)) voiceTranscript = texts.firstOrNull()?.take(120).orEmpty()
+        if (SafetyVoicePolicy.accepts(texts, scores)) cancelCheck("Voice response accepted; emergency actions cancelled")
+        else prefs.edit().putString("lastEvent", "Voice response not accepted; safety countdown continues").apply()
+      }
+    }, { message -> if (pending && epoch == voiceEpoch) prefs.edit().putString("lastEvent", message).apply() })
+    speech = checker
+    checker.start()
+  }
   private var mostRecentLocation: Location? = null
   private val gravity = FloatArray(3)
   private val previous = FloatArray(3)
@@ -100,7 +120,8 @@ class SafetyMonitorService : Service(), SensorEventListener, LocationListener {
     when (intent?.action) {
       ACTION_STOP -> { prefs.edit().putBoolean("armed",false).commit(); cancelCheck(); stopSelf(); return START_NOT_STICKY }
       ACTION_CANCEL -> {
-        cancelCheck()
+        // TISVIKE_LOCK_CHECK_V1 - an old notification must never cancel a new incident.
+        LockCheckSession.cancel(intent?.getStringExtra("lockCheckToken"), SystemClock.elapsedRealtime())
         if (!listening) stopSelf()
         return START_NOT_STICKY
       }
@@ -108,7 +129,12 @@ class SafetyMonitorService : Service(), SensorEventListener, LocationListener {
         if (!prefs.getBoolean("armed", false)) { stopSelf(); return START_NOT_STICKY }
         try {
           check(cancellationAvailable()) { "Enable safety check notifications before monitoring" }
-          if (Build.VERSION.SDK_INT >= 34) {
+          voiceTranscript = ""
+          if (Build.VERSION.SDK_INT >= 30 && voiceEnabled()) {
+            val types = ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION or ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE or
+              (if (Build.VERSION.SDK_INT >= 34) ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE else 0)
+            startForeground(MONITOR_ID, monitorNotification(), types)
+          } else if (Build.VERSION.SDK_INT >= 34) {
             startForeground(MONITOR_ID, monitorNotification(), ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE or ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION)
           } else startForeground(MONITOR_ID, monitorNotification())
           beginListening()
@@ -133,13 +159,34 @@ class SafetyMonitorService : Service(), SensorEventListener, LocationListener {
     .setVisibility(Notification.VISIBILITY_PUBLIC).setOngoing(true)
     .addAction(Notification.Action.Builder(null, "Stop monitoring", actionIntent(ACTION_STOP, 11)).build())
     .build()
-  private fun alertNotification(): Notification = notificationBuilder(ALERT_CHANNEL)
+  private fun alertNotification(check: LockCheckSession.Check, allowFullScreen: Boolean = true): Notification {
+    val open = PendingIntent.getActivity(this, 13, Intent(this, SafetyCheckActivity::class.java)
+      .setData(Uri.parse("tisvike://safety-check/" + check.token))
+      .putExtra("lockCheckToken", check.token)
+      .putExtra("awakeSafetyModal", !(getSystemService(Context.KEYGUARD_SERVICE) as KeyguardManager).isKeyguardLocked &&
+        (getSystemService(Context.POWER_SERVICE) as PowerManager).isInteractive)
+      .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_EXCLUDE_FROM_RECENTS or Intent.FLAG_ACTIVITY_SINGLE_TOP), PendingIntent.FLAG_IMMUTABLE)
+    val cancel = PendingIntent.getService(this, 12, Intent(this, SafetyMonitorService::class.java)
+      .setAction(ACTION_CANCEL).setData(Uri.parse("tisvike://safety-cancel/" + check.token))
+      .putExtra("lockCheckToken", check.token), PendingIntent.FLAG_IMMUTABLE)
+    val action = Notification.Action.Builder(null, "I AM OK - CANCEL", cancel)
+    if (Build.VERSION.SDK_INT >= 31) action.setAuthenticationRequired(false)
+    val builder = notificationBuilder(ALERT_CHANNEL)
     .setSmallIcon(android.R.drawable.ic_dialog_alert).setContentTitle("Tisvike: Are you OK?")
-    .setContentText(if (prefs.getBoolean("testOnly", false)) "$alarmReason TEST. No SMS or calls will be made." else "$alarmReason. Tap I AM OK within 15 seconds to cancel SMS and call.")
+    .setContentText(if (prefs.getBoolean("testOnly", false)) "$alarmReason TEST. No SMS or calls will be made." else "$alarmReason. " + (if (voiceEnabled()) "Say I am OK after the prompt, or tap I AM OK. " else "Tap I AM OK. ") + "15 seconds to cancel SMS and call.")
     .setVisibility(Notification.VISIBILITY_PUBLIC).setCategory(Notification.CATEGORY_ALARM)
     .setPriority(Notification.PRIORITY_HIGH)
-    .addAction(Notification.Action.Builder(null, "I AM OK - CANCEL", actionIntent(ACTION_CANCEL, 12)).build())
-    .setAutoCancel(false).build()
+    .addAction(action.build()).setContentIntent(open)
+    .setAutoCancel(false)
+    // Android retains final control over full-screen notification presentation.
+    val keyguard = getSystemService(Context.KEYGUARD_SERVICE) as KeyguardManager
+    val power = getSystemService(Context.POWER_SERVICE) as PowerManager
+    if (allowFullScreen && (keyguard.isKeyguardLocked || !power.isInteractive) &&
+        (Build.VERSION.SDK_INT < 34 || notificationManager.canUseFullScreenIntent())) {
+      builder.setFullScreenIntent(open, true)
+    }
+    return builder.build()
+  }
   private fun beginListening() {
     if (listening) return
     listening = true
@@ -187,18 +234,63 @@ class SafetyMonitorService : Service(), SensorEventListener, LocationListener {
     pending = true
     alarmReason = reason
     prefs.edit().putBoolean("checking", true).putString("lastEvent", "$reason check: waiting 15 seconds").apply()
-    try { voice = MediaPlayer.create(this, R.raw.safety_confirm)?.apply { isLooping = true; start() } } catch (_: Exception) { }
+    stopSpeech()
+    voiceTranscript = ""
+    val epoch = voiceEpoch
+    voiceDeadline = SystemClock.elapsedRealtime() + 15000L
+    try {
+      voice = MediaPlayer.create(this, R.raw.safety_confirm)?.apply {
+        isLooping = !voiceEnabled()
+        if (voiceEnabled()) setOnCompletionListener {
+          stopVoice()
+          handler.postDelayed({ beginVoiceResponse(epoch) }, 400L)
+        }
+        start()
+      }
+      if (voice == null && voiceEnabled()) prefs.edit().putString("lastEvent", "Prompt unavailable; use the I AM OK button").apply()
+    } catch (_: Exception) { prefs.edit().putString("lastEvent", "Prompt unavailable; use the I AM OK button").apply() }
     try { (getSystemService(Context.VIBRATOR_SERVICE) as android.os.Vibrator).vibrate(600L) } catch (_: Exception) { }
-    notificationManager.notify(ALERT_ID, alertNotification())
+    val check = LockCheckSession.open(SystemClock.elapsedRealtime(), prefs.getBoolean("testOnly", false)) {
+      if (pending) cancelCheck()
+    }
     handler.removeCallbacks(timeout)
     handler.postDelayed(timeout, 15000L)
+    // The existing timer remains authoritative; presentation failures must not crash the service.
+    try { notificationManager.notify(ALERT_ID, alertNotification(check)) } catch (_: Exception) {
+      try { notificationManager.notify(ALERT_ID, alertNotification(check, false)) } catch (_: Exception) {
+        cancelCheck()
+        prefs.edit().putBoolean("armed", false).putString("lastEvent", "Safety notification failed; monitoring stopped. Use manual SOS.").apply()
+        stopSelf()
+      }
+    }
+    // TISVIKE_AWAKE_SAFETY_MODAL_V1: only a genuine pending native check may open the modal.
+    if (pending) showAwakeSafetyModal(check)
   }
-  private fun cancelCheck() {
+  private fun showAwakeSafetyModal(check: LockCheckSession.Check) {
+    if (!pending || LockCheckSession.current(check.token, SystemClock.elapsedRealtime()) == null) return
+    val keyguard = getSystemService(Context.KEYGUARD_SERVICE) as KeyguardManager
+    val power = getSystemService(Context.POWER_SERVICE) as PowerManager
+    if (keyguard.isKeyguardLocked || !power.isInteractive) return // Existing lock/sleep path.
+    try {
+      val modal = Intent(this, SafetyCheckActivity::class.java)
+        .setData(Uri.parse("tisvike://safety-check/" + check.token))
+        .putExtra("lockCheckToken", check.token)
+        .putExtra("awakeSafetyModal", true)
+        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_EXCLUDE_FROM_RECENTS or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+      startActivity(modal)
+      // Android may deny background launches silently. Notification remains actionable.
+    } catch (e: Exception) {
+      android.util.Log.w("TisvikeSafety", "Awake modal launch unavailable; use safety notification", e)
+    }
+  }
+  private fun cancelCheck(message: String = "I AM OK pressed; emergency actions cancelled") {
+    LockCheckSession.clear()
+    stopSpeech()
     netCoreEvent?.let { NetCoreJournal.cancel(this,it) }; netCoreEvent = null
     pending = false
     handler.removeCallbacks(timeout)
     stopVoice()
-    prefs.edit().putBoolean("checking", false).putString("lastEvent", "I AM OK pressed; emergency actions cancelled").apply()
+    prefs.edit().putBoolean("checking", false).putString("lastEvent", message).apply()
     notificationManager.cancel(ALERT_ID)
   }
   private fun stopVoice() {
@@ -212,8 +304,10 @@ class SafetyMonitorService : Service(), SensorEventListener, LocationListener {
   } catch (_: Exception) { emptyList() }
   private fun sendThenCall() {
     if (!pending) return
+    LockCheckSession.clear()
     if (!prefs.getBoolean("armed",false) || !cancellationAvailable()) { cancelCheck(); stopSelf(); return }
     pending = false
+    stopSpeech()
     prefs.edit().putBoolean("checking", false).apply()
     handler.removeCallbacks(timeout)
     stopVoice()
@@ -329,8 +423,11 @@ class SafetyMonitorService : Service(), SensorEventListener, LocationListener {
   private fun resetFall() { fallPhase = 0; phaseAt = 0; lowSince = 0; stillSince = 0 }
   override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) {}
   override fun onDestroy() {
+    LockCheckSession.clear()
     netCoreEvent?.let { NetCoreJournal.interrupt(this,it) }; netCoreEvent = null
     listening = false
+    stopSpeech()
+    voiceTranscript = ""
     VolumeShakeGate.disableNative()
     handler.removeCallbacks(heartbeat)
     handler.removeCallbacks(timeout)
