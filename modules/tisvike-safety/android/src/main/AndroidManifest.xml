@@ -43,6 +43,8 @@
     <receiver android:name="expo.modules.tisvikesafety.PickupSmsReceiver" android:exported="true" android:permission="android.permission.BROADCAST_SMS">
       <intent-filter><action android:name="android.provider.Telephony.SMS_RECEIVED" /></intent-filter>
     </receiver>
+    <!-- TISVIKE_OFFLINE_JOURNEY_V1 -->
+    <service android:name="expo.modules.tisvikesafety.SmsJourneyService" android:exported="false" android:stopWithTask="false" android:foregroundServiceType="location" />
   </application>
 </manifest>
 

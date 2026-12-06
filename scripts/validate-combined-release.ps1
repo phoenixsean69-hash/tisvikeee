@@ -8,6 +8,8 @@ for($i=1;$i -le $Runs;$i++) {
   node .\backend\core\test-ride-booking.mjs; if ($LASTEXITCODE -ne 0) { throw 'Booking tests failed' }
   node .\backend\core\test-commerce.mjs; if ($LASTEXITCODE -ne 0) { throw 'Commerce tests failed' }
   node .\scripts\test-ways.mjs; if ($LASTEXITCODE -ne 0) { throw 'Ways tests failed' }
+  # TISVIKE_OFFLINE_JOURNEY_V1
+  node .\scripts\test-offline-ways.mjs; if ($LASTEXITCODE -ne 0) { throw 'Offline Ways tests failed' }
   # TISVIKE_SMS_FIRST_V1
   node .\backend\core\test-sms-trips.mjs; if ($LASTEXITCODE -ne 0) { throw 'SMS trip tests failed' }
   node .\scripts\test-pickup-sms.mjs; if ($LASTEXITCODE -ne 0) { throw 'SMS protocol tests failed' }

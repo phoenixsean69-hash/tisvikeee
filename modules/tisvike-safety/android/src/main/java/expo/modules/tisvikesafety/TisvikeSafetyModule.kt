@@ -18,6 +18,15 @@ import org.json.JSONArray
 class TisvikeSafetyModule : Module() {
   override fun definition() = ModuleDefinition {
     Name("TisvikeSafety")
+    // TISVIKE_OFFLINE_JOURNEY_V1 - independent SMS journey sharing
+    AsyncFunction("startSmsJourney") { phone:String ->
+      val context=appContext.reactContext ?: error("Android context unavailable")
+      val activity=appContext.currentActivity ?: error("Open Tisvike first")
+      check(!activity.isFinishing && activity.hasWindowFocus()) { "Start sharing while Tisvike is visible" }
+      SmsJourneyService.launch(context,phone)
+    }
+    Function("stopSmsJourney") { id:String -> SmsJourneyService.stop(id) }
+    Function("smsJourneyStatus") { id:String -> SmsJourneyService.status(id) }
     // TISVIKE_SMS_FIRST_V1 - isolated driver inbox, no SOS modifications.
     Function("newPickupRequestId") { PickupInbox.newId() }
     Function("configurePickupInbox") { owner:String, enabled:Boolean ->
