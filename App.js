@@ -43,6 +43,10 @@ import { nativeReady, nativeDiagnostic, requestSafetyPermissions, sendDirectSms,
   speakStayPut, startLockMonitoring, stopLockMonitoring, getLockMonitorStatus, updateLockContacts } from './src/services/directAndroid';
 import { dispatchEmergency } from './src/services/directAndroid';
 import { runEmergency, fallbackSms, driverPickupMessage } from './src/services/autoSafety';
+import {activeSafetyVenue,cleanSafetyVenue,newSafetyLock} from './src/services/safetyLocation';
+import {nativeSafetyLocationAvailable} from './src/services/directAndroid';
+import SafetyLocationPanel from './src/screens/SafetyLocationPanel';
+// LOCKED_SAFETY_LOCATION_V1
 
 export default function App() {
   const [model, setModel] = useState(EMPTY_DATA);
@@ -52,6 +56,13 @@ export default function App() {
   const mobileAccount = useMobileAccount();
   const mobileRole = useMobileRole(mobileAccount);
   const mode = accountRoute(mobileAccount, mobileRole);
+  const safetyLocationOwner=mode==='user'?mobileAccount.user?.id||null:null;
+  const previousSafetyOwner=useRef(null);
+  useEffect(()=>{
+    const previous=previousSafetyOwner.current;
+    previousSafetyOwner.current=safetyLocationOwner;
+    if(previous&&previous!==safetyLocationOwner&&nativeReady()&&currentModel.current.safetyVenueLock?.owner===previous)stopLockMonitoring().then(()=>refreshLockStatus()).catch(e=>notice('Safety monitor stop failed',e.message));
+  },[safetyLocationOwner]);
   const inzwiOwner = mode==='user' ? mobileAccount.user?.id : null;
   useEffect(()=>{stopInzwi();},[inzwiOwner]);
   const testActivity = __DEV__ && mode==='driver' && mobileAccount.user?.id==='6b13b90900002349f633';
@@ -116,6 +127,34 @@ export default function App() {
 
   function notice(title, body) { Alert.alert(title, body, [{ text: 'OK' }]); }
   function patch(changes) { setModel(v => ({ ...v, ...changes })); }
+  const safetyLocationOwnerRef=useRef(safetyLocationOwner); safetyLocationOwnerRef.current=safetyLocationOwner;
+  function chosenSafetyLocation(){return activeSafetyVenue(currentModel.current,safetyLocationOwnerRef.current);}
+  async function changeSafetyLocation(action,place){
+    const owner=safetyLocationOwner;
+    if(!owner||!hydrated||running.current||emergencyRunning.current||alarmLocked.current)return;
+    await execute(async()=>{
+      if(nativeReady()){
+        const status=await getLockMonitorStatus();
+        if(status.active||status.checking)throw Error('Stop the safety monitor before changing your location.');
+      }
+      if(owner!==safetyLocationOwnerRef.current)throw Error('Account changed. Open the location settings again.');
+      const current=currentModel.current, all=current.safetyVenues||[], own=all.filter(v=>v.owner===owner);
+      if(action==='add'){
+        if(own.length>=8||all.length>=80)throw Error('Saved location limit reached. Remove an existing location.');
+        const item=cleanSafetyVenue({...place,owner,id:Date.now()+'-'+Math.random().toString(36).slice(2,9)});
+        if(!item)throw Error('Choose valid coordinates and a location name.');
+        patch({safetyVenues:[...all,item]});
+      }else if(action==='lock'){
+        if(!own.some(v=>v.id===place?.id))throw Error('Choose one of your saved locations.');
+        patch({safetyVenueLock:newSafetyLock(owner,place.id)});
+      }else if(action==='unlock'){
+        if(current.safetyVenueLock?.owner===owner)patch({safetyVenueLock:null});
+      }else if(action==='remove'){
+        if(!own.some(v=>v.id===place?.id))return;
+        patch({safetyVenues:all.filter(v=>!(v.owner===owner&&v.id===place.id)),safetyVenueLock:current.safetyVenueLock?.owner===owner&&current.safetyVenueLock?.venueId===place.id?null:current.safetyVenueLock});
+      }
+    });
+  }
 
   useEffect(() => {
     let alive = true;
@@ -305,7 +344,7 @@ export default function App() {
     if (emergencyRunning.current) { notice('Safety action in progress','An emergency action is already being attempted.'); return; }
     emergencyRunning.current=true;
     try {
-      const result = await runEmergency({ contacts: emergencyContacts, automaticSms: approved ? approved.sms : manual || model.safety.automaticSms, automaticCall: approved ? approved.calls : manual || model.safety.automaticCall, reason, dispatch: dispatchEmergency });
+      const result = await runEmergency({ contacts: emergencyContacts, automaticSms: approved ? approved.sms : manual || model.safety.automaticSms, automaticCall: approved ? approved.calls : manual || model.safety.automaticCall, reason, dispatch: dispatchEmergency, fallback: chosenSafetyLocation() });
       const summary = `${result.submitted.length} SMS requests submitted; ${result.failed.length} failed. ` +
         `Call status: ${result.call}. Incident: ${result.incidentState || "unknown"}. Android acceptance is NOT proof of SMS delivery or an answered call.` + (result.journalDegraded ? " Emergency journal unavailable; history may be incomplete." : "");
       patch({ safetyEvents: [{ at: new Date().toISOString(), reason, result: summary }, ...model.safetyEvents].slice(0, 15) });
@@ -343,7 +382,7 @@ export default function App() {
         {text:'Not now',style:'cancel'},
         {text:'I agree - start',onPress:()=>execute(async()=>{
           if(contactEditing.current || JSON.stringify(currentModel.current.contacts)!==JSON.stringify(model.contacts) || JSON.stringify(currentModel.current.safety)!==JSON.stringify(model.safety)) throw Error('Safety configuration changed. Confirm again.');
-          await startLockMonitoring(emergencyContacts, model.safety, dryRun);
+          await startLockMonitoring(emergencyContacts, model.safety, dryRun, chosenSafetyLocation());
           // Native service may need a moment before writing its heartbeat.
           await new Promise(resolve=>setTimeout(resolve,1400));
           const status=await refreshLockStatus();
@@ -431,7 +470,7 @@ export default function App() {
   async function openEmergencyComposer() {
     if (!emergencyContacts.length) { notice('Add a contact', 'Save a consenting trusted contact in Profile first.'); return; }
     await execute(async () => {
-      const result = await fallbackSms(emergencyContacts);
+      const result = await fallbackSms(emergencyContacts, chosenSafetyLocation());
       notice(result?.result === 'cancelled' ? 'Composer closed' : 'Check Messages', result?.result === 'cancelled' ? 'No send confirmed.' : 'Press Send in your SMS app. Tisvike cannot confirm delivery.');
     });
   }
@@ -458,7 +497,7 @@ export default function App() {
               return;
             }
           }
-          await fallbackSms(emergencyContacts);
+          await fallbackSms(emergencyContacts, chosenSafetyLocation());
         } catch(e){notice('Emergency action unavailable',e.message);}
       }},
     ]);
@@ -553,7 +592,7 @@ export default function App() {
       ? (testActivity ? <DriverActivity key={mobileAccount.user.id+':trips'} kind="trips" snapshot={activitySnapshot}/> : <DriverTripHistory c={c} demo={driverDemo} onEvent={driverEvent} onNavigate={navigate} />)
       : <Journeys c={c} mode={mode} model={model} onRide={()=>ride(true)} />;
   } else if (shownTab === 'home') {
-    screen = <Home c={c} trip={model.trip} onTool={openTool} onRide={() => ride(true)} onTrusted={() => ride(true)}
+    screen = <Home c={c} safetyLocation={safetyLocationOwner&&hydrated?<SafetyLocationPanel key={safetyLocationOwner} c={c} model={model} owner={safetyLocationOwner} onChange={changeSafetyLocation} onGps={()=>currentPosition()} nativeSupported={nativeSafetyLocationAvailable()} monitorActive={lockStatus.active||lockStatus.checking}/>:null} trip={model.trip} onTool={openTool} onRide={() => ride(true)} onTrusted={() => ride(true)}
       onSOS={() => navigate('sos')} onContacts={() => navigate('profile')} onCheckIn={checkIn} />;
   } else if (shownTab === 'ride') {
     screen = <Ride c={c} trip={model.trip} places={model.places} drivers={trustedDrivers} onTool={openTool} rideType={rideType}

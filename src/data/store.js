@@ -8,7 +8,7 @@ const baseSafety = {
   lockMonitoring: false, consentedV32: false,
 };
 export const EMPTY_DATA = {
-  contacts: [], places: [], homeAddress: '', emergencyNumber: '',
+  contacts: [], places: [], safetyVenues: [], safetyVenueLock: null, homeAddress: '', emergencyNumber: '',
   accent: 'blue', contrast: false, trip: null, checkIns: [],
   safety: baseSafety, safetyEvents: [],
   timer: { duration: 1800, remaining: 1800, endAt: 0 },
@@ -47,6 +47,8 @@ export function cleanData(input) {
     contacts: Array.isArray(data.contacts) ? data.contacts.filter(c => c && typeof c.name === 'string' && normalizePhone(c.phone) && ['contact', 'driver'].includes(c.kind))
       .slice(0, 12).map(c => ({ id: String(c.id), name: c.name.trim().slice(0, 60), phone: normalizePhone(c.phone), kind: c.kind })) : [],
     places,
+    safetyVenues: cleanSafetyVenues(data.safetyVenues),
+    safetyVenueLock: cleanSafetyLock(data.safetyVenueLock),
     timer: { duration, remaining, endAt },
     homeAddress: validAddress(data.homeAddress) ? data.homeAddress.trim() : '',
     emergencyNumber: normalizeDialNumber(data.emergencyNumber) || '',
@@ -80,3 +82,38 @@ export async function loadData() {
   return raw ? cleanData(JSON.parse(raw)) : cleanData(EMPTY_DATA);
 }
 export async function saveData(data) { await AsyncStorage.setItem(KEY, JSON.stringify(cleanData(data))); }
+
+// LOCKED_SAFETY_LOCATION_V1
+export const LOCK_HOURS=12;
+export const LOCK_MS=LOCK_HOURS*60*60*1000;
+const point=(lat,lon)=>typeof lat==='number'&&typeof lon==='number'&&Number.isFinite(lat)&&Number.isFinite(lon)&&Math.abs(lat)<=90&&Math.abs(lon)<=180;
+const id=v=>typeof v==='string'&&v.length>0&&v.length<=128?v:null;
+export function cleanSafetyVenue(v){
+  if(!v||!id(v.owner)||!id(v.id)||!point(v.lat,v.lon)||typeof v.label!=='string')return null;
+  const label=v.label.replace(/[\u0000-\u001f\u007f]/g,' ').trim().slice(0,30);
+  if(label.length<2)return null;
+  return {owner:v.owner,id:v.id,label,lat:v.lat,lon:v.lon};
+}
+export function cleanSafetyVenues(v){return Array.isArray(v)?v.map(cleanSafetyVenue).filter(Boolean).slice(0,80):[];}
+export function cleanSafetyLock(v){
+  if(!v||!id(v.owner)||!id(v.venueId)||!Number.isFinite(v.lockedAt)||!Number.isFinite(v.expiresAt)||v.expiresAt-v.lockedAt!==LOCK_MS)return null;
+  return {owner:v.owner,venueId:v.venueId,lockedAt:v.lockedAt,expiresAt:v.expiresAt};
+}
+export function activeSafetyVenue(model,owner,now=Date.now()){
+  if(!owner)return null;
+  const lock=cleanSafetyLock(model?.safetyVenueLock);
+  if(!lock||lock.owner!==owner||lock.lockedAt>now||lock.expiresAt<=now)return null;
+  const venue=cleanSafetyVenues(model?.safetyVenues).find(v=>v.id===lock.venueId&&v.owner===owner);
+  return venue?{...venue,lockedAt:lock.lockedAt,expiresAt:lock.expiresAt}:null;
+}
+export function newSafetyLock(owner,venueId,now=Date.now()){return cleanSafetyLock({owner,venueId,lockedAt:now,expiresAt:now+LOCK_MS});}
+export function validSafetyFallback(v,now=Date.now()){
+  const venue=cleanSafetyVenue(v),lock=cleanSafetyLock(v&&{owner:v.owner,venueId:v.id,lockedAt:v.lockedAt,expiresAt:v.expiresAt});
+  return venue&&lock&&lock.lockedAt<=now&&lock.expiresAt>now?{...venue,lockedAt:lock.lockedAt,expiresAt:lock.expiresAt}:null;
+}
+export function fallbackSafetyMessage(v,now=Date.now()){
+  const p=validSafetyFallback(v,now);
+  if(!p)return null;
+  return 'Please come pick me up. GPS unavailable. I may be at '+p.label+', my selected safety location (NOT confirmed). Please call to confirm. '+
+    'https://www.google.com/maps/search/?api=1&query='+p.lat.toFixed(6)+'%2C'+p.lon.toFixed(6)+' - Tisvike SOS';
+}

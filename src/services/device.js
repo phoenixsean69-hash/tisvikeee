@@ -8,18 +8,26 @@ export function locationLink(coords) {
   return `https://www.google.com/maps/search/?api=1&query=${coords.latitude.toFixed(6)}%2C${coords.longitude.toFixed(6)}`;
 }
 
+// LOCKED_SAFETY_LOCATION_V1: bounded fresh fix; SOS still proceeds if location is unavailable.
 export async function currentPosition({ quick = false } = {}) {
-  // Emergency fast path never blocks on a location permission dialog.
   let permission=await Location.getForegroundPermissionsAsync();
   if (!quick && permission.status!=='granted' && permission.canAskAgain!==false) permission=await Location.requestForegroundPermissionsAsync();
-  if (permission.status !== 'granted') {
-    if (quick) return null;
+  if (permission.status!=='granted') {
+    if(quick)return null;
     throw new Error('Location permission was not granted. You can still make calls or send a message without GPS.');
   }
-  const last = await Location.getLastKnownPositionAsync({ maxAge: 60000, requiredAccuracy: 1200 });
-  if (last?.coords) return last;
-  if (quick) return null;
-  return await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced });
+  if(!quick){
+    const last=await Location.getLastKnownPositionAsync({maxAge:60000,requiredAccuracy:1200});
+    if(last?.coords)return last;
+    return await Location.getCurrentPositionAsync({accuracy:Location.Accuracy.Balanced});
+  }
+  const usable=p=>p&&Number.isFinite(p.coords?.latitude)&&Number.isFinite(p.coords?.longitude)&&Math.abs(p.coords.latitude)<=90&&Math.abs(p.coords.longitude)<=180&&Number.isFinite(p.timestamp)&&Date.now()-p.timestamp>=0&&Date.now()-p.timestamp<=60000;
+  let timer;
+  try{
+    const fresh=await Promise.race([Location.getCurrentPositionAsync({accuracy:Location.Accuracy.Balanced}).catch(()=>null),new Promise(resolve=>{timer=setTimeout(()=>resolve(null),4000);})]);
+    if(usable(fresh))return fresh;
+  }catch(_){}finally{clearTimeout(timer);}
+  try{const last=await Location.getLastKnownPositionAsync({maxAge:60000,requiredAccuracy:1200});return usable(last)?last:null;}catch(_){return null;}
 }
 
 export async function openPhone(number) {

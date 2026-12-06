@@ -178,7 +178,7 @@ class SafetyMonitorService : Service(), SensorEventListener, LocationListener {
       }
     }
     // Never treat an hours-old position as an exact current SOS pickup point.
-    return candidates.filter { val age = System.currentTimeMillis() - it.time; age >= 0L && age <= 600000L }.maxByOrNull { it.time }
+    return candidates.filter { val age = System.currentTimeMillis() - it.time; age >= 0L && age <= 60000L }.maxByOrNull { it.time }
   }
   private fun beginCheck(reason: String) {
     if (pending || !prefs.getBoolean("armed", false)) return
@@ -235,7 +235,7 @@ class SafetyMonitorService : Service(), SensorEventListener, LocationListener {
       val accuracy = if (loc.hasAccuracy()) "${loc.accuracy.toInt()}m" else "unknown"
       val recorded = java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'",java.util.Locale.US).apply { timeZone=java.util.TimeZone.getTimeZone("UTC") }.format(java.util.Date(loc.time))
       "Please come pick me up. $freshness: $pair. https://www.google.com/maps/search/?api=1&query=${loc.latitude},${loc.longitude}. Recorded: $recorded; age: ${age}s; accuracy: $accuracy. - Tisvike SOS"
-    } else "Please come pick me up, I'm at an unknown location (GPS unavailable). Please call me now. - Tisvike SOS"
+    } else LockedSafetyLocation.message(prefs.getString("fallbackVenue", null)) ?: "Please come pick me up, I'm at an unknown location (GPS unavailable). Please call me now. - Tisvike SOS" // LOCKED_SAFETY_LOCATION_V1
     val event = netCoreEvent
     netCoreEvent = null
     val sms = prefs.getBoolean("sms",false); val calls = prefs.getBoolean("calls",false)
@@ -340,7 +340,7 @@ class SafetyMonitorService : Service(), SensorEventListener, LocationListener {
     wakeLock = null
     stopVoice()
     notificationManager.cancel(ALERT_ID)
-    prefs.edit().putBoolean("armed", false).putBoolean("checking", false).putLong("heartbeat", 0L).apply()
+    prefs.edit().putBoolean("armed", false).putBoolean("checking", false).putLong("heartbeat", 0L).remove("fallbackVenue").apply()
     super.onDestroy()
   }
 }

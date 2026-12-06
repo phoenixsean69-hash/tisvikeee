@@ -75,6 +75,7 @@ class TisvikeSafetyModule : Module() {
       }
       "voice_requested"
     }
+    // LOCKED_SAFETY_LOCATION_V1
     AsyncFunction("startLockMonitoring") { numbers: List<String>, sms: Boolean, calls: Boolean, shake: Boolean, fall: Boolean, sensitivity: String, testOnly: Boolean ->
       val context = appContext.reactContext ?: error("Android context unavailable")
       val valid = numbers.mapNotNull { SafetyActions.sanitize(it) }.distinct().take(10)
@@ -91,7 +92,31 @@ class TisvikeSafetyModule : Module() {
       val prefs = context.getSharedPreferences(SafetyMonitorService.PREFS, Context.MODE_PRIVATE)
       prefs.edit().putString("numbers", JSONArray(valid).toString()).putBoolean("sms", sms).putBoolean("calls", calls)
         .putBoolean("shake", shake).putBoolean("fall", fall)
-        .putBoolean("gentle", sensitivity != "standard").putBoolean("testOnly", testOnly).putBoolean("armed", true).apply()
+        .putBoolean("gentle", sensitivity != "standard").putBoolean("testOnly", testOnly).remove("fallbackVenue").putBoolean("armed", true).apply()
+      VolumeShakeGate.configure(0)
+      val intent = Intent(context, SafetyMonitorService::class.java).setAction(SafetyMonitorService.ACTION_START)
+      if (Build.VERSION.SDK_INT >= 26) context.startForegroundService(intent) else context.startService(intent)
+      "monitor_requested"
+    }
+    AsyncFunction("startLockMonitoringWithFallback") { numbers: List<String>, sms: Boolean, calls: Boolean, shake: Boolean, fall: Boolean, sensitivity: String, fallbackJson: String ->
+      val testOnly = false
+      val context = appContext.reactContext ?: error("Android context unavailable")
+      check(!testOnly && LockedSafetyLocation.parse(fallbackJson)!=null) { "Safety location expired or invalid; select it again" }
+      val valid = numbers.mapNotNull { SafetyActions.sanitize(it) }.distinct().take(10)
+      if (!testOnly && valid.isEmpty()) throw IllegalStateException("Save a consenting trusted emergency contact first")
+      if (!testOnly && !sms && !calls) throw IllegalStateException("Choose at least one approved emergency action")
+      if (!shake && !fall) throw IllegalStateException("Enable shake or fall detection first")
+      if (!testOnly && sms && context.checkSelfPermission(Manifest.permission.SEND_SMS) != PackageManager.PERMISSION_GRANTED)
+        throw SecurityException("Android has not allowed automatic SMS")
+      if (!testOnly && calls && context.checkSelfPermission(Manifest.permission.CALL_PHONE) != PackageManager.PERMISSION_GRANTED)
+        throw SecurityException("Android has not allowed automatic calls")
+      val gps = context.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED ||
+        context.checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
+      if (!gps) throw SecurityException("Allow location in Android settings to start lock-screen monitoring")
+      val prefs = context.getSharedPreferences(SafetyMonitorService.PREFS, Context.MODE_PRIVATE)
+      prefs.edit().putString("numbers", JSONArray(valid).toString()).putBoolean("sms", sms).putBoolean("calls", calls)
+        .putBoolean("shake", shake).putBoolean("fall", fall)
+        .putBoolean("gentle", sensitivity != "standard").putBoolean("testOnly", testOnly).putString("fallbackVenue", fallbackJson).putBoolean("armed", true).apply()
       VolumeShakeGate.configure(0)
       val intent = Intent(context, SafetyMonitorService::class.java).setAction(SafetyMonitorService.ACTION_START)
       if (Build.VERSION.SDK_INT >= 26) context.startForegroundService(intent) else context.startService(intent)

@@ -2,6 +2,8 @@ import { Linking, PermissionsAndroid, Platform } from 'react-native';
 import { requireOptionalNativeModule } from 'expo-modules-core';
 import * as Location from 'expo-location';
 import { normalizePhone } from '../data/store';
+import {validSafetyFallback} from './safetyLocation';
+// LOCKED_SAFETY_LOCATION_V1
 
 const native = Platform.OS === 'android' ? requireOptionalNativeModule('TisvikeSafety') : null;
 export const nativeReady = () => !!native;
@@ -41,7 +43,8 @@ export async function speakStayPut() {
   if (!nativeReady()) return false;
   try { await native.speakStayPut(); return true; } catch (_) { return false; }
 }
-export async function startLockMonitoring(contacts, {shake=true,fall=true,shakeSensitivity='gentle',automaticSms=true,automaticCall=false}={}, testOnly=false) {
+export const nativeSafetyLocationAvailable = () => typeof native?.startLockMonitoringWithFallback === 'function';
+export async function startLockMonitoring(contacts, {shake=true,fall=true,shakeSensitivity='gentle',automaticSms=true,automaticCall=false}={}, testOnly=false, fallback=null) {
   if (!nativeReady() || typeof native.smsReceiptSnapshot!=='function') throw new Error('Install the new Safety Engine development APK first.');
   if (shake && !volumeGateAvailable()) throw new Error('Rebuild the Android APK before enabling shake monitoring.');
   const phoneNumbers=contacts.map(c=>normalizePhone(c.phone)).filter(Boolean);
@@ -60,7 +63,13 @@ export async function startLockMonitoring(contacts, {shake=true,fall=true,shakeS
     });
     if (notify!==PermissionsAndroid.RESULTS.GRANTED) throw new Error('Allow notifications so you can cancel the alert while the screen is locked.');
   }
-  return native.startLockMonitoring(phoneNumbers,!testOnly&&automaticSms,!testOnly&&automaticCall,shake,fall,shakeSensitivity,testOnly);
+  const args=[phoneNumbers,!testOnly&&automaticSms,!testOnly&&automaticCall,shake,fall,shakeSensitivity,testOnly];
+  const selected=!testOnly&&fallback?validSafetyFallback(fallback):null;
+  if(selected){
+    if(!nativeSafetyLocationAvailable())throw Error('This APK cannot use a locked safety location in automatic SOS. Install the new APK or unlock the location before starting monitoring. Manual SOS still supports it.');
+    return native.startLockMonitoringWithFallback(...args.slice(0,6),JSON.stringify(selected));
+  }
+  return native.startLockMonitoring(...args);
 }
 export async function stopLockMonitoring() {
   if (!nativeReady()) throw new Error('Native module missing.');
