@@ -2,7 +2,7 @@
 // U01_USER_MODE_CLEANUP
 import React, {useEffect,useState} from 'react';
 import { View } from 'react-native';
-import RideBookingPanel from './RideBookingPanel'; // TISVIKE_SAFE_RIDE_RELEASE_V1
+// TISVIKE_SMS_FIRST_V1 - saved trusted contacts are available offline.
 import { Label, ScreenHeading, Action, Card, SectionLabel, MiniButton, Choice, Icon } from '../components/UI';
 export default function Ride({c,trip,places,drivers,onRequest,onEnd,onCall,onDirections,onShare,onSafe,onSOS,onProfile,notice,onFind,onTool,rideType,accountId,accountOnline,contacts}) {
   const [placeId,setPlaceId]=useState(''),[driverId,setDriverId]=useState(''),[transport,setTransport]=useState(rideType==='other'?'other':'trusted'),[sending,setSending]=useState(false);
@@ -17,7 +17,7 @@ export default function Ride({c,trip,places,drivers,onRequest,onEnd,onCall,onDir
   return <View><ScreenHeading c={c} eyebrow="SAFE RIDE" title="Where are you going?" subtitle="Choose your destination and how you want to get home."/>
     <Card c={c} style={{flexDirection:'row',gap:12,alignItems:'center'}}><Icon name="pin" size={27} color={c.orange}/><View style={{flex:1}}><Label color={c.ink} size={16} weight="800">Pickup: current location</Label><Label color={c.muted} size={12} style={{marginTop:4,lineHeight:18}}>GPS is requested when you ask a driver.</Label></View></Card>
     <SectionLabel c={c} title="Choose your destination"/>{places.length?places.map(p=><Choice key={p.id} c={c} title={p.label} description="Saved location" selected={p.id===placeId} onPress={()=>setPlaceId(p.id)}/>):<Card c={c}><Label color={c.muted} size={14}>No saved places. Pin a destination before going out.</Label><View style={{marginTop:12}}><Action c={c} title="Set up places" onPress={onProfile}/></View></Card>}
-    <RideBookingPanel key={accountId||'guest'} c={c} accountId={accountId} online={accountOnline} place={place} contacts={contacts} notice={notice} onSOS={onSOS} onDirections={onDirections}/>
+    
     <SectionLabel c={c} title="Choose transport"/>{drivers.map(d=><Choice key={d.id} c={c} title={d.name} description="Personal contact - not registry-verified" selected={transport==='trusted'&&driverId===d.id} onPress={()=>{setTransport('trusted');setDriverId(d.id);}}/>)}
     {!drivers.length?<Action c={c} title="Add a trusted driver" tone="outline" icon="user" onPress={onProfile}/>:null}
     <Choice c={c} title="Other transport" description="Search nearby taxis in external Maps" selected={transport==='other'} onPress={()=>setTransport('other')}/>

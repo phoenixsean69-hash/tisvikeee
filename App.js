@@ -12,8 +12,9 @@ import {
 } from './src/services/device';
 import Home from './src/screens/Home';
 import Ride from './src/screens/Ride';
-import RideBookingPanel from './src/screens/RideBookingPanel'; // TISVIKE_SAFE_RIDE_RELEASE_V1
-import {CommerceSummary} from './src/screens/FarePanel'; // TISVIKE_COMBINED_RELEASE_V2
+import {useDriverPickup,DriverPickupPanel,DriverPickupModal,pickupRequestId} from './src/screens/DriverPickup'; // TISVIKE_SMS_FIRST_V1
+import {createPickupSms} from './src/services/pickup-sms';
+// Earlier marketplace modules are retained on disk but no longer used by passenger mode.
 import JourneySharing from './src/screens/JourneySharing';
 import SOS from './src/screens/SOS';
 import Profile from './src/screens/Profile';
@@ -67,7 +68,7 @@ export default function App() {
   },[safetyLocationOwner]);
   const inzwiOwner = mode==='user' ? mobileAccount.user?.id : null;
   useEffect(()=>{stopInzwi();},[inzwiOwner]);
-  const testActivity = __DEV__ && mode==='driver' && mobileAccount.user?.id==='6b13b90900002349f633';
+  const testActivity = false; // Do not show seeded activity as live trip data.
   const activitySnapshot=useDriverData('activity',mobileAccount,testActivity);
   const vehicleSnapshot=useDriverData('vehicle',mobileAccount,mode==='driver');
   const [guestAccess,setGuestAccess] = useState(false);
@@ -537,9 +538,9 @@ export default function App() {
       `Pickup: your current GPS location. Destination: ${place.label}.\nA driver is NOT booked until they confirm directly.`,[
       {text:'Cancel',style:'cancel'},
       {text:'Ask driver',onPress:()=>execute(async()=>{
-        const gps=await currentPosition(); // do not send a guessed pickup coordinate
+        let gps=null;try{gps=await currentPosition({quick:true});}catch(_){} // Never guess pickup coordinates.
         setPosition(gps);
-        const message=driverPickupMessage(place,gps);
+        const message=createPickupSms(place,gps,pickupRequestId());
         let sentDirect=false;
         if (nativeReady()) {
           const status=await requestSafetyPermissions({sms:true,calls:false});
@@ -580,6 +581,7 @@ export default function App() {
     });
   }
 
+  const driverPickup=useDriverPickup({owner:mode==='driver'?mobileAccount.user?.id:null,online:mode==='driver'&&mobileAccount.status==='signedIn'&&mobileAccount.onlineConfirmed===true,settled:mode==='driver'||mode==='user'||mobileAccount.status==='signedOut',blocked:!!alarm||!!lockStatus.checking,notice});
   if (loadError) return (
     <View style={{ flex: 1, justifyContent: 'center', padding: 24, backgroundColor: '#FFFFFF' }}>
       <Label color="#CF2738" size={24} weight="900">Could not load saved data</Label>
@@ -603,12 +605,12 @@ export default function App() {
   } else if (shownTab === 'home' && mode === 'driver') {
     screen = <DriverDashboard c={c} onNavigate={navigate} onTool={openTool} account={mobileAccount} demo={driverDemo} onEvent={driverEvent} />;
   } else if (shownTab === 'requests' && mode === 'driver') {
-    screen = testActivity ? <DriverActivity key={mobileAccount.user.id+':requests'} kind="requests" snapshot={activitySnapshot}/> : <RideBookingPanel c={c} role="driver" accountId={mobileAccount.user?.id} online={mobileAccount.status==='signedIn'&&mobileAccount.onlineConfirmed===true} onDirections={destination=>execute(()=>openDirections(destination))} onSOS={()=>navigate('sos')}/>;
+    screen = <DriverPickupPanel key={mobileAccount.user?.id+':requests'} c={c} pickup={driverPickup} kind="requests" onCall={call} onDirections={destination=>execute(()=>openDirections(destination))} onSOS={()=>navigate('sos')}/>;
   } else if (shownTab === 'earnings' && mode === 'driver') {
-    screen = testActivity ? <DriverActivity key={mobileAccount.user.id+':earnings'} kind="earnings" snapshot={activitySnapshot}/> : <CommerceSummary key={mobileAccount.user?.id} c={c} role="driver" online={mobileAccount.status==='signedIn'&&mobileAccount.onlineConfirmed===true}/>;
+    screen = <DriverPickupPanel key={mobileAccount.user?.id+':earnings'} c={c} pickup={driverPickup} kind="earnings"/>;
   } else if (shownTab === 'trips') {
     screen = mode==='driver'
-      ? (testActivity ? <DriverActivity key={mobileAccount.user.id+':trips'} kind="trips" snapshot={activitySnapshot}/> : <RideBookingPanel c={c} role="driver" historyOnly accountId={mobileAccount.user?.id} online={mobileAccount.status==='signedIn'&&mobileAccount.onlineConfirmed===true}/>)
+      ? <DriverPickupPanel key={mobileAccount.user?.id+':trips'} c={c} pickup={driverPickup} kind="trips"/>
       : <Journeys c={c} mode={mode} model={model} onRide={()=>ride(true)} />;
   } else if (shownTab === 'home') {
     screen = <Home c={c} safetyLocation={safetyLocationOwner&&hydrated?<SafetyLocationPanel key={safetyLocationOwner} c={c} model={model} owner={safetyLocationOwner} onChange={changeSafetyLocation} onGps={()=>currentPosition()} nativeSupported={nativeSafetyLocationAvailable()} monitorActive={lockStatus.active||lockStatus.checking}/>:null} trip={model.trip} onTool={openTool} onRide={() => ride(true)} onTrusted={() => ride(true)}
@@ -638,7 +640,7 @@ export default function App() {
           onLock={toggleLockMonitor} lockStatus={lockStatus} onCall={call} shakeSeconds={shakeSeconds} volumeAvailable={volumeGateAvailable()}
           onSms={openEmergencyComposer} notice={notice} />;
   } else {
-    screen = <>{mode!=='guest'?<><AccountPanel c={c} account={mobileAccount} /><RolePanel key={mobileAccount.user?.id||'guest'} c={c} account={mobileAccount} role={mobileRole}/></>:null}{mode==='user'?<CommerceSummary key={mobileAccount.user?.id} c={c} role="user" online={mobileAccount.status==='signedIn'&&mobileAccount.onlineConfirmed===true}/>:null}<Profile c={c} model={model} patch={patch} onChangeContacts={changeContacts} onFeature={setFeature} notice={notice}
+    screen = <>{mode!=='guest'?<><AccountPanel c={c} account={mobileAccount} /><RolePanel key={mobileAccount.user?.id||'guest'} c={c} account={mobileAccount} role={mobileRole}/></>:null}<Profile c={c} model={model} patch={patch} onChangeContacts={changeContacts} onFeature={setFeature} notice={notice}
       onCall={call} onChangeSafety={changeSafety} nativeAvailable={nativeReady()} nativeDetails={nativeDiagnostic()} appActive={appActive} motionAvailable={motionAvailable} motionStats={motionStats} onGetGPS={()=>currentPosition()} onLockMonitor={toggleLockMonitor} lockStatus={lockStatus} /></>;
   }
   if(mode==='driver'&&shownTab==='profile'&&!feature){screen=<DriverProfile key={mobileAccount.user.id} c={c} account={mobileAccount} onTool={openTool} onNavigate={navigate}>{screen}</DriverProfile>;}
@@ -667,6 +669,7 @@ export default function App() {
           {mode==='driver'?(shownTab==='home'||shownTab==='trips'||shownTab==='earnings'||shownTab==='sos'?<DriverBottomNav active={shownTab} onSelect={navigate}/>:null):<BottomNav c={c} active={shownTab} mode={mode} onSelect={navigate} />}
         </View>:null}
       </KeyboardAvoidingView>
+      {mode==='driver'?<DriverPickupModal key={mobileAccount.user?.id} c={c} pickup={driverPickup} onCall={call} onReview={()=>navigate('requests')}/>:null}
       <Modal visible={!!alarm} transparent animationType="fade" onRequestClose={cancelAlert}>
         <View style={{ flex: 1, justifyContent: 'center', padding: 22, backgroundColor: '#102544B8' }}>
           <View style={{ borderRadius: 20, backgroundColor: c.surface, borderColor: c.border, borderWidth: 1, padding: 24, alignItems: 'center' }}>

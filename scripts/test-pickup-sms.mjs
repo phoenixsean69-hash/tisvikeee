@@ -1,0 +1,14 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+const source=fs.readFileSync(new URL('../src/services/pickup-sms.js',import.meta.url),'utf8');
+const {createPickupSms,pickupReply,cashCents}=await import('data:text/javascript;base64,'+Buffer.from(source).toString('base64'));
+const id='0123456789abcdef'.repeat(2),place={label:'Chipadze, Bindura',lat:-17.31,lon:31.32};
+const normal=createPickupSms(place,{coords:{latitude:-17.30,longitude:31.33}},id);
+assert.equal(normal,`TISVIKE PICKUP V1 ${id}\nPickup: -17.300000,31.330000\nDestination: Chipadze, Bindura\nDrop: -17.310000,31.320000\nPlease call me to confirm safe pickup.`);
+assert(createPickupSms(place,null,id).includes('Pickup: UNKNOWN'));assert(createPickupSms(place,{coords:{latitude:91,longitude:31}},id).includes('Pickup: UNKNOWN'));
+assert.throws(()=>createPickupSms({...place,lat:Infinity},null,id));assert.throws(()=>createPickupSms(place,null,'bad'));assert.throws(()=>createPickupSms({...place,label:' '},null,id));
+assert(createPickupSms({...place,label:'Home\nInjected'},null,id).includes('Destination: Home Injected'));
+assert(createPickupSms({...place,label:'x'.repeat(100)},null,id).includes('Destination: '+'x'.repeat(64)+'\n'));
+assert(pickupReply(id,true).includes('accepted'));assert(pickupReply(id,false).includes('cannot collect'));assert.throws(()=>pickupReply('bad',true));
+assert.equal(cashCents(''),-1);assert.equal(cashCents('0'),0);assert.equal(cashCents('3.50'),350);assert.equal(cashCents('4.1'),410);assert.throws(()=>cashCents('2.005'));assert.throws(()=>cashCents('-1'));assert.throws(()=>cashCents('1e3'));
+assert(!/fetch\(|Appwrite|https:\/\//.test(normal));console.log('PASS 19 SMS protocol and cash parsing assertions, including no GPS/data');

@@ -9,6 +9,8 @@
   <uses-permission android:name="android.permission.RECORD_AUDIO" />
   <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
   <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
+  <!-- TISVIKE_SMS_FIRST_V1 -->
+  <uses-permission android:name="android.permission.RECEIVE_SMS" />
   <application>
     <!-- TISVIKE_LOCK_CHECK_V1 -->
     <activity android:name="expo.modules.tisvikesafety.SafetyCheckActivity"
@@ -38,6 +40,9 @@
     </service>
     <!-- TISVIKE_COMBINED_RELEASE_V2 -->
     <service android:name="expo.modules.tisvikesafety.JourneyLocationService" android:exported="false" android:stopWithTask="false" android:foregroundServiceType="location" />
+    <receiver android:name="expo.modules.tisvikesafety.PickupSmsReceiver" android:exported="true" android:permission="android.permission.BROADCAST_SMS">
+      <intent-filter><action android:name="android.provider.Telephony.SMS_RECEIVED" /></intent-filter>
+    </receiver>
   </application>
 </manifest>
 

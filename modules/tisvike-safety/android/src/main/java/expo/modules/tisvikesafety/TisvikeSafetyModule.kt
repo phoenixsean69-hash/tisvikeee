@@ -18,6 +18,28 @@ import org.json.JSONArray
 class TisvikeSafetyModule : Module() {
   override fun definition() = ModuleDefinition {
     Name("TisvikeSafety")
+    // TISVIKE_SMS_FIRST_V1 - isolated driver inbox, no SOS modifications.
+    Function("newPickupRequestId") { PickupInbox.newId() }
+    Function("configurePickupInbox") { owner:String, enabled:Boolean ->
+      val c=appContext.reactContext ?: error("Android context unavailable")
+      PickupInbox.configure(c,owner,enabled)
+    }
+    Function("clearOtherPickupInbox") { owner:String ->
+      val c=appContext.reactContext ?: error("Android context unavailable")
+      PickupInbox.clearOther(c,owner)
+    }
+    Function("pickupInbox") { owner:String ->
+      val c=appContext.reactContext ?: error("Android context unavailable")
+      PickupInbox.snapshot(c,owner)
+    }
+    Function("markPickup") { owner:String, id:String, state:String ->
+      val c=appContext.reactContext ?: error("Android context unavailable")
+      PickupInbox.mark(c,owner,id,state)
+    }
+    Function("importPickupSms") { owner:String, sender:String, body:String ->
+      val c=appContext.reactContext ?: error("Android context unavailable")
+      PickupInbox.manual(c,owner,sender,body)
+    }
     // TISVIKE_COMBINED_RELEASE_V2 - independent journey service and navigation voice
     AsyncFunction("startJourneyTracking") { base: String, owner: String, expires: Double ->
       val context = appContext.reactContext ?: error("Android context unavailable")
