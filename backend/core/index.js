@@ -18,6 +18,11 @@ export function createHandler({fetcher=fetch,env=process.env}={}) {
    if(u.status!==200||u.body.status!==true||typeof u.body.$id!=='string'||!/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,35}$/.test(u.body.$id))return fail(401,'sign_in_required');
    const id=u.body.$id,server={'X-Appwrite-Key':key};
    let input;try{const raw=req.bodyText;if(typeof raw!=='string'||raw.length>6*1024*1024)return fail(400,'invalid_request');input=JSON.parse(raw);}catch(_){return fail(400,'invalid_request');}
+   // TISVIKE_SAFE_RIDE_RELEASE_V1
+   if(input?.op==='ride.pickups'){if(req.bodyText.length>2048)return fail(400,'invalid_request');const {handlePickupDiscovery}=await import('./pickup-discovery.js');return await handlePickupDiscovery({input,id,server,request,reply,fail});}
+   if(['ride.list','ride.request','ride.action'].includes(input?.op)){if(req.bodyText.length>2048)return fail(400,'invalid_request');const {handleRideBooking}=await import('./ride-booking.js');return await handleRideBooking({input,id,server,request,reply,fail});}
+   // TISVIKE_COMBINED_RELEASE_V2
+   if(['commerce.fare','commerce.propose','commerce.accept','commerce.cash','commerce.earnings','commerce.subscription'].includes(input?.op)){if(req.bodyText.length>2048)return fail(400,'invalid_request');const {handleCommerce}=await import('./commerce.js');return await handleCommerce({input,id,server,request,reply,fail});}
    // M12: authenticated own-vehicle details.
    if(input?.op==='vehicle.get'){if(req.bodyText.length>2048)return fail(400,'invalid_request');const {handleDriverVehicle}=await import('./driver-vehicle.js');return await handleDriverVehicle({input,id,server,request,reply,fail});}
    // M11B_ACTIVITY: read-only development activity.

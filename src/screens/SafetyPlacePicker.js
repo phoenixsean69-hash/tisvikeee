@@ -109,9 +109,17 @@ function PickerSession({c,onClose,onSave,onGps,searchPlaces=[],purpose='safety'}
     finally{work.current=false;if(alive.current)setBusy('');}
   }
   function choose(p){Keyboard.dismiss();setMatches([]);selectPoint(p,p.label);setInfo(p.kind==='saved'?'Saved place selected.':'Map match selected. Check its actual position before saving.');}
-  function save(){
+  // TISVIKE_LOCATION_ADD_LIVE_V1
+  async function save(){
+    if(work.current)return;
     if(moving||!point||!validCoords(point.lat,point.lon)||placeLabel(label).length<2){Alert.alert('Pin and name required','Select a location on the map or using search or GPS, and give it a name.');return;}
-    onSave({id:String(Date.now()),label:placeLabel(label),lat:point.lat,lon:point.lon});onClose();
+    work.current=true;setBusy('save');
+    try{
+      const saved=await onSave({id:String(Date.now()),label:placeLabel(label),lat:point.lat,lon:point.lon});
+      if((isSafety?saved===true:saved!==false)&&alive.current)onClose();
+      else if(alive.current)setInfo('Location was not saved. Check the message and try again.');
+    }catch(e){if(alive.current)setInfo('Location not saved: '+(e?.message||'Try again.'));}
+    finally{work.current=false;if(alive.current)setBusy('');}
   }
   const isSafety=purpose==='safety';
   return <KeyboardAvoidingView behavior={Platform.OS==='ios'?'padding':undefined} style={{flex:1,backgroundColor:c.canvas,paddingTop:Platform.OS==='android'?20:44,paddingHorizontal:14,paddingBottom:12}}>
@@ -134,7 +142,7 @@ function PickerSession({c,onClose,onSave,onGps,searchPlaces=[],purpose='safety'}
     {info&&!keyboardOpen?<Label color={c.muted} size={12} lines={3} style={{marginBottom:7}}>{info}</Label>:null}
     <Field c={c} label="Save as" value={label} onChangeText={setLabel} placeholder=""/>
     {!keyboardOpen?<View style={{flexDirection:'row',gap:10,marginBottom:10}}>{[['Latitude',point?.lat],['Longitude',point?.lon]].map(([title,value])=><View key={title} style={{flex:1,paddingVertical:8,paddingHorizontal:10,borderWidth:1,borderColor:c.border,borderRadius:8,backgroundColor:c.surface}}><Label color={c.muted} size={12}>{title}</Label><Label color={c.ink} size={17} weight="800" style={{marginTop:4}}>{Number.isFinite(value)?value.toFixed(6):'Not selected'}</Label></View>)}</View>:null}
-    <Action c={c} title={isSafety?'Save location':'Save destination'} height={52} tone="blue" disabled={moving||!!busy||!point||placeLabel(label).length<2} onPress={save}/>
+    <Action c={c} title={busy==='save'?'Saving...':isSafety?'Save location':'Save destination'} height={52} tone="blue" disabled={moving||!!busy||!point||placeLabel(label).length<2} onPress={save}/>
   </KeyboardAvoidingView>;
 }
 export default function PlacePicker({visible,...props}){

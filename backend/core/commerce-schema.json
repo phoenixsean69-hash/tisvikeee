@@ -1,0 +1,131 @@
+{
+  "databaseId": "tisvike",
+  "tables": [
+    {
+      "tableId": "ride_fares_v1",
+      "name": "Ride fare agreements",
+      "rowSecurity": true,
+      "permissions": [],
+      "enabled": true,
+      "columns": [
+        {
+          "key": "rideId",
+          "type": "varchar",
+          "size": 36,
+          "required": true
+        },
+        {
+          "key": "driverAccountId",
+          "type": "varchar",
+          "size": 36,
+          "required": true
+        },
+        {
+          "key": "passengerId",
+          "type": "varchar",
+          "size": 36,
+          "required": true
+        },
+        {
+          "key": "grossCents",
+          "type": "integer",
+          "required": true
+        },
+        {
+          "key": "recordedAt",
+          "type": "datetime",
+          "required": true
+        }
+      ],
+      "indexes": [
+        {
+          "key": "driver_fares",
+          "type": "key",
+          "attributes": [
+            "driverAccountId"
+          ]
+        }
+      ]
+    },
+    {
+      "tableId": "ride_cash_confirmations_v1",
+      "name": "Fare and cash acknowledgements",
+      "rowSecurity": true,
+      "permissions": [],
+      "enabled": true,
+      "columns": [
+        {
+          "key": "rideId",
+          "type": "varchar",
+          "size": 36,
+          "required": true
+        },
+        {
+          "key": "actorId",
+          "type": "varchar",
+          "size": 36,
+          "required": true
+        },
+        {
+          "key": "kind",
+          "type": "varchar",
+          "size": 24,
+          "required": true
+        },
+        {
+          "key": "recordedAt",
+          "type": "datetime",
+          "required": true
+        }
+      ],
+      "indexes": []
+    },
+    {
+      "tableId": "service_subscriptions_v1",
+      "name": "Verified service subscriptions",
+      "rowSecurity": true,
+      "permissions": [],
+      "enabled": true,
+      "columns": [
+        {
+          "key": "subjectId",
+          "type": "varchar",
+          "size": 36,
+          "required": true
+        },
+        {
+          "key": "plan",
+          "type": "varchar",
+          "size": 24,
+          "required": true
+        },
+        {
+          "key": "status",
+          "type": "varchar",
+          "size": 24,
+          "required": true
+        },
+        {
+          "key": "expiresAt",
+          "type": "datetime",
+          "required": true
+        },
+        {
+          "key": "paymentReference",
+          "type": "varchar",
+          "size": 128,
+          "required": true
+        }
+      ],
+      "indexes": [
+        {
+          "key": "unique_payment_reference",
+          "type": "unique",
+          "attributes": [
+            "paymentReference"
+          ]
+        }
+      ]
+    }
+  ]
+}

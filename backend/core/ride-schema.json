@@ -1,0 +1,16 @@
+{
+ "databaseId":"tisvike",
+ "tables":[
+  {"tableId":"ride_bookings_v1","name":"Safe Ride bookings","rowSecurity":true,"permissions":[],"enabled":true,
+   "columns":[
+    {"key":"passengerId","type":"varchar","size":36,"required":true},{"key":"driverAccountId","type":"varchar","size":36,"required":true},{"key":"driverId","type":"varchar","size":36,"required":true},{"key":"pointId","type":"varchar","size":36,"required":true},
+    {"key":"activePassenger","type":"varchar","size":80,"required":true},{"key":"activeDriver","type":"varchar","size":80,"required":true},{"key":"state","type":"varchar","size":24,"required":true},
+    {"key":"pickupName","type":"varchar","size":128,"required":true},{"key":"pickupLat","type":"float","required":true},{"key":"pickupLon","type":"float","required":true},
+    {"key":"destination","type":"varchar","size":128,"required":true},{"key":"destLat","type":"float","required":true},{"key":"destLon","type":"float","required":true},
+    {"key":"driverName","type":"varchar","size":128,"required":true},{"key":"vehicle","type":"varchar","size":128,"required":true},{"key":"plate","type":"varchar","size":32,"required":true},{"key":"passengerName","type":"varchar","size":128,"required":true},
+    {"key":"expiresAt","type":"datetime","required":true},{"key":"createdAt","type":"datetime","required":true},{"key":"updatedAt","type":"datetime","required":true}],
+   "indexes":[{"key":"active_passenger","type":"unique","attributes":["activePassenger"]},{"key":"active_driver","type":"unique","attributes":["activeDriver"]},{"key":"passenger_history","type":"key","attributes":["passengerId"]},{"key":"driver_history","type":"key","attributes":["driverAccountId"]}]},
+  {"tableId":"ride_events_v1","name":"Safe Ride transitions","rowSecurity":true,"permissions":[],"enabled":true,
+   "columns":[{"key":"rideId","type":"varchar","size":36,"required":true},{"key":"fromState","type":"varchar","size":24,"required":true},{"key":"toState","type":"varchar","size":24,"required":true},{"key":"actor","type":"varchar","size":36,"required":true},{"key":"at","type":"datetime","required":true}],"indexes":[]}
+ ]
+}

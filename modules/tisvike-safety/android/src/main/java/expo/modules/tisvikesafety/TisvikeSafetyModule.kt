@@ -18,6 +18,21 @@ import org.json.JSONArray
 class TisvikeSafetyModule : Module() {
   override fun definition() = ModuleDefinition {
     Name("TisvikeSafety")
+    // TISVIKE_COMBINED_RELEASE_V2 - independent journey service and navigation voice
+    AsyncFunction("startJourneyTracking") { base: String, owner: String, expires: Double ->
+      val context = appContext.reactContext ?: error("Android context unavailable")
+      val activity = appContext.currentActivity ?: error("Open Tisvike first")
+      check(!activity.isFinishing && activity.hasWindowFocus()) { "Start sharing while Tisvike is visible" }
+      check(expires.isFinite()) { "Invalid session expiry" }
+      JourneyLocationService.launch(context,base,owner,expires.toLong())
+    }
+    Function("stopJourneyTracking") { owner: String -> JourneyLocationService.stop(owner) }
+    Function("journeyTrackingStatus") { owner: String -> JourneyLocationService.snapshot(owner) }
+    Function("speakWaysInstruction") { text: String ->
+      val context=appContext.reactContext ?: error("Android context unavailable")
+      WaysVoice.speak(context,text)
+    }
+    Function("stopWaysVoice") { WaysVoice.stop(); true }
     // TISVIKE_BACKGROUND_VOLUME_UP_V1
     Function("backgroundVolumeUpEnabled") {
       val context = appContext.reactContext ?: error("Android context unavailable")

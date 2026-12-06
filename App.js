@@ -12,6 +12,8 @@ import {
 } from './src/services/device';
 import Home from './src/screens/Home';
 import Ride from './src/screens/Ride';
+import RideBookingPanel from './src/screens/RideBookingPanel'; // TISVIKE_SAFE_RIDE_RELEASE_V1
+import {CommerceSummary} from './src/screens/FarePanel'; // TISVIKE_COMBINED_RELEASE_V2
 import JourneySharing from './src/screens/JourneySharing';
 import SOS from './src/screens/SOS';
 import Profile from './src/screens/Profile';
@@ -131,9 +133,12 @@ export default function App() {
   function chosenSafetyLocation(){return activeSafetyVenue(currentModel.current,safetyLocationOwnerRef.current);}
   async function changeSafetyLocation(action,place){
     const owner=safetyLocationOwner;
-    if(!owner||!hydrated||running.current||emergencyRunning.current||alarmLocked.current)return;
+    // TISVIKE_LOCATION_ADD_LIVE_V1
+    if(!owner||!hydrated||running.current||emergencyRunning.current||alarmLocked.current){notice("Location not saved","Finish the current safety action, then try again.");return false;}
+    let saved=false;
     await execute(async()=>{
-      if(nativeReady()){
+      // Adding a saved place never changes the currently armed native fallback.
+      if(nativeReady()&&action!=='add'){
         const status=await getLockMonitorStatus();
         if(status.active||status.checking)throw Error('Stop the safety monitor before changing your location.');
       }
@@ -144,6 +149,7 @@ export default function App() {
         const item=cleanSafetyVenue({...place,owner,id:Date.now()+'-'+Math.random().toString(36).slice(2,9)});
         if(!item)throw Error('Choose valid coordinates and a location name.');
         patch({safetyVenues:[...all,item]});
+        saved=true;
       }else if(action==='lock'){
         if(!own.some(v=>v.id===place?.id))throw Error('Choose one of your saved locations.');
         patch({safetyVenueLock:newSafetyLock(owner,place.id)});
@@ -154,6 +160,7 @@ export default function App() {
         patch({safetyVenues:all.filter(v=>!(v.owner===owner&&v.id===place.id)),safetyVenueLock:current.safetyVenueLock?.owner===owner&&current.safetyVenueLock?.venueId===place.id?null:current.safetyVenueLock});
       }
     });
+    return saved;
   }
 
   useEffect(() => {
@@ -596,18 +603,18 @@ export default function App() {
   } else if (shownTab === 'home' && mode === 'driver') {
     screen = <DriverDashboard c={c} onNavigate={navigate} onTool={openTool} account={mobileAccount} demo={driverDemo} onEvent={driverEvent} />;
   } else if (shownTab === 'requests' && mode === 'driver') {
-    screen = testActivity ? <DriverActivity key={mobileAccount.user.id+':requests'} kind="requests" snapshot={activitySnapshot}/> : <DriverRideFlow c={c} demo={driverDemo} onEvent={driverEvent} onNavigate={navigate} />;
+    screen = testActivity ? <DriverActivity key={mobileAccount.user.id+':requests'} kind="requests" snapshot={activitySnapshot}/> : <RideBookingPanel c={c} role="driver" accountId={mobileAccount.user?.id} online={mobileAccount.status==='signedIn'&&mobileAccount.onlineConfirmed===true} onDirections={destination=>execute(()=>openDirections(destination))} onSOS={()=>navigate('sos')}/>;
   } else if (shownTab === 'earnings' && mode === 'driver') {
-    screen = testActivity ? <DriverActivity key={mobileAccount.user.id+':earnings'} kind="earnings" snapshot={activitySnapshot}/> : <DriverEarnings c={c} />;
+    screen = testActivity ? <DriverActivity key={mobileAccount.user.id+':earnings'} kind="earnings" snapshot={activitySnapshot}/> : <CommerceSummary key={mobileAccount.user?.id} c={c} role="driver" online={mobileAccount.status==='signedIn'&&mobileAccount.onlineConfirmed===true}/>;
   } else if (shownTab === 'trips') {
     screen = mode==='driver'
-      ? (testActivity ? <DriverActivity key={mobileAccount.user.id+':trips'} kind="trips" snapshot={activitySnapshot}/> : <DriverTripHistory c={c} demo={driverDemo} onEvent={driverEvent} onNavigate={navigate} />)
+      ? (testActivity ? <DriverActivity key={mobileAccount.user.id+':trips'} kind="trips" snapshot={activitySnapshot}/> : <RideBookingPanel c={c} role="driver" historyOnly accountId={mobileAccount.user?.id} online={mobileAccount.status==='signedIn'&&mobileAccount.onlineConfirmed===true}/>)
       : <Journeys c={c} mode={mode} model={model} onRide={()=>ride(true)} />;
   } else if (shownTab === 'home') {
     screen = <Home c={c} safetyLocation={safetyLocationOwner&&hydrated?<SafetyLocationPanel key={safetyLocationOwner} c={c} model={model} owner={safetyLocationOwner} onChange={changeSafetyLocation} onGps={()=>currentPosition()} nativeSupported={nativeSafetyLocationAvailable()} monitorActive={lockStatus.active||lockStatus.checking}/>:null} trip={model.trip} onTool={openTool} onRide={() => ride(true)} onTrusted={() => ride(true)}
       onSOS={() => navigate('sos')} onContacts={() => navigate('profile')} onCheckIn={checkIn} />;
   } else if (shownTab === 'ride') {
-    screen = <Ride c={c} trip={model.trip} places={model.places} drivers={trustedDrivers} onTool={openTool} rideType={rideType}
+    screen = <Ride c={c} trip={model.trip} places={model.places} drivers={trustedDrivers} onTool={openTool} rideType={rideType} contacts={emergencyContacts} accountId={mobileAccount.user?.id} accountOnline={mobileAccount.status==='signedIn'&&mobileAccount.onlineConfirmed===true}
       onRequest={requestPickup} onEnd={endTrip} onCall={call} onFind={() => execute(findNearbyTransport)}
       onDirections={destination => execute(() => openDirections(destination))} onShare={shareJourney}
       onSafe={checkIn} onSOS={() => navigate('sos')} onProfile={() => navigate('profile')} notice={notice} />;
@@ -624,14 +631,14 @@ export default function App() {
       ? <RegisterVehicle key={mobileAccount.user.id} c={c} account={mobileAccount} onBack={()=>navigate('home')} notice={notice} />
       : feature === 'facts' || feature === 'assistant'
       ? <Feature key={feature} type={feature} c={c} goBack={() => setFeature(null)} onHelp={() => navigate('sos')} />
-      : <Tools key={feature} type={feature} c={c} model={model} patch={patch} voiceRide={mode==='user'?<InzwiPanel c={c} account={mobileAccount} notice={notice}/>:null}
+      : <Tools key={feature} type={feature} c={c} accountId={mobileAccount.user?.id} model={model} patch={patch} voiceRide={mode==='user'?<InzwiPanel c={c} account={mobileAccount} notice={notice} onReviewRide={()=>navigate('ride')}/>:null}
           goBack={() => feature === 'tools' ? setFeature(null) : setFeature('tools')}
           onTool={openTool} onNavigate={navigate} onHelp={() => navigate('sos')}
           onTest={() => armAlert('Test alarm', true)} onMotion={changeSafety}
           onLock={toggleLockMonitor} lockStatus={lockStatus} onCall={call} shakeSeconds={shakeSeconds} volumeAvailable={volumeGateAvailable()}
           onSms={openEmergencyComposer} notice={notice} />;
   } else {
-    screen = <>{mode!=='guest'?<><AccountPanel c={c} account={mobileAccount} /><RolePanel key={mobileAccount.user?.id||'guest'} c={c} account={mobileAccount} role={mobileRole}/></>:null}<Profile c={c} model={model} patch={patch} onChangeContacts={changeContacts} onFeature={setFeature} notice={notice}
+    screen = <>{mode!=='guest'?<><AccountPanel c={c} account={mobileAccount} /><RolePanel key={mobileAccount.user?.id||'guest'} c={c} account={mobileAccount} role={mobileRole}/></>:null}{mode==='user'?<CommerceSummary key={mobileAccount.user?.id} c={c} role="user" online={mobileAccount.status==='signedIn'&&mobileAccount.onlineConfirmed===true}/>:null}<Profile c={c} model={model} patch={patch} onChangeContacts={changeContacts} onFeature={setFeature} notice={notice}
       onCall={call} onChangeSafety={changeSafety} nativeAvailable={nativeReady()} nativeDetails={nativeDiagnostic()} appActive={appActive} motionAvailable={motionAvailable} motionStats={motionStats} onGetGPS={()=>currentPosition()} onLockMonitor={toggleLockMonitor} lockStatus={lockStatus} /></>;
   }
   if(mode==='driver'&&shownTab==='profile'&&!feature){screen=<DriverProfile key={mobileAccount.user.id} c={c} account={mobileAccount} onTool={openTool} onNavigate={navigate}>{screen}</DriverProfile>;}
@@ -654,7 +661,7 @@ export default function App() {
           {mode==='guest'&&!showAuth?<Action c={c} title="Back to sign in" tone="outline" icon="back" onPress={()=>navigate('home')}/>:null}
           {mobileAccount.status==='cached'&&mode!=='guest'?<View style={{borderColor:c.border,borderWidth:1,borderRadius:9,padding:10,marginBottom:12}}><Label color={c.muted} size={12} weight="700">Saved account - online services need a connection</Label></View>:null}
           {mode==='driver'&&shownTab!=='sos'?<DriverFontGate>{screen}</DriverFontGate>:screen}
-          {__DEV__&&mode==='user'&&mobileAccount.user?.id&&model.trip?<JourneySharing key={mobileAccount.user.id+':'+model.trip.startedAt} c={c} contacts={emergencyContacts} visible={shownTab==='ride'} showShortcut={shownTab!=='sos'} onOpen={()=>navigate('ride')} notice={notice}/>:null}
+          {mode==='user'&&mobileAccount.user?.id&&model.trip?<JourneySharing key={mobileAccount.user.id+':'+model.trip.startedAt} c={c} contacts={emergencyContacts} visible={shownTab==='ride'} showShortcut={shownTab!=='sos'} onOpen={()=>navigate('ride')} notice={notice}/>:null}
         </ScrollView>
         {mode!=='guest'?<View style={{ alignSelf: 'center', width: '100%', maxWidth: 500 }}>
           {mode==='driver'?(shownTab==='home'||shownTab==='trips'||shownTab==='earnings'||shownTab==='sos'?<DriverBottomNav active={shownTab} onSelect={navigate}/>:null):<BottomNav c={c} active={shownTab} mode={mode} onSelect={navigate} />}

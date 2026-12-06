@@ -5,7 +5,8 @@ import {Action,Card,Label} from '../../components/UI';
 const native=Platform.OS==='android'?requireOptionalNativeModule('TisvikeSafety'):null;
 export function stopInzwi(){try{native?.stopInzwi?.();}catch(_){} }
 const messages={idle:'Not listening',starting:'Loading model and microphone',ready_prompt:'Preparing ready cue',listening:'Listening for your Shona command',wake_detected:'Wake phrase recognised',ride_detected:'Ride phrase recognised; wait for cue',awaiting_confirmation:'Say Hongu or Kanzura',test_confirmed:'Test complete - no ride or SMS sent',cancelled:'Cancelled - no ride sent',stopped:'Stopped',expired:'Session expired',failed:'Could not start or continue recognition',voice_unavailable:'Old APK: offline speech voice unavailable',microphone_or_model_unavailable:'Microphone or model unavailable'};
-export default function InzwiPanel({c,account,notice}){
+// TISVIKE_COMBINED_RELEASE_V2
+export default function InzwiPanel({c,account,notice,onReviewRide}){
  const owner=account?.user?.id||'',supported=!!native?.startInzwi&&!!native?.inzwiStatus;
  const [status,setStatus]=useState({active:false,status:'idle'}),[busy,setBusy]=useState(false),[error,setError]=useState('');
  const alive=useRef(true),current=useRef(owner),starting=useRef(false);current.current=owner;
@@ -36,6 +37,7 @@ export default function InzwiPanel({c,account,notice}){
    {error?<Label color={c.red} size={13} style={{marginTop:8}}>Last error: {error}</Label>:null}
    <Label color={c.muted} size={12} style={{marginVertical:8,lineHeight:18}}>Beep fallback: 1 = ready or listening again, 2 = say Hongu or Kanzura, 3 = test completed or cancelled. Turn up media volume. If cues are inaudible, use the status on screen.</Label>
    <Label color={c.ink} size={14} style={{marginVertical:10,lineHeight:22}}>Tisvike / Ndinoda kuenda kumba / Nditsvagire mota / Hongu / Kanzura</Label>
+   {status.status==='test_confirmed'&&onReviewRide?<Action c={c} title="Review Safe Ride request" tone="outline" onPress={onReviewRide}/>:null}
    <Action c={c} title="Start locked-phone test" disabled={busy||status.active||!owner} onPress={start}/>
    <Action c={c} title="Stop listening" tone="outline" disabled={!status.active||busy} onPress={stop}/>
   </>}
