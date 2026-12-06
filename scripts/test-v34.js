@@ -37,7 +37,7 @@ assert(safety.driverPickupMessage({label:'Home',lat:-17.8,lon:31.03}, {coords:{l
  assert(service.includes('setVisibility(Notification.VISIBILITY_PUBLIC)'));
  assert(service.includes('PARTIAL_WAKE_LOCK'));
  assert(service.includes('if (prefs.getBoolean("testOnly", false)) {'), 'Native dry-run must short-circuit before emergency delivery');
- assert(file('src/screens/Ride.js').includes('Where do you wanna go?'));
+ assert(file('src/screens/Ride.js').includes('Where are you going?'));
  assert(file('src/screens/Profile.js').includes('Pin a destination on map'));
  assert(file('src/screens/PlacePicker.js').includes('onMessage'));
  console.log('PASS: saved pinned places, exact SOS message, pickup text, SMS-before-call, native lock-screen notification and cancellation source checks');
