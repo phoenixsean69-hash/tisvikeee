@@ -246,7 +246,10 @@ class SafetyMonitorService : Service(), SensorEventListener, LocationListener {
     if(outcome==null && event!=null) NetCoreJournal.interrupt(this,event)
     val queued = outcome?.submitted?.size ?: 0
     val calling = if(outcome?.callIndex!=null) "call requested" else if(calls) "not confirmed; review" else "not requested"
+    val failureDetails = outcome?.smsErrors?.values?.distinct()?.joinToString("; ").orEmpty()
+    val callDetail = outcome?.callError.orEmpty()
     val status = "SMS requests: $queued; $calling. Incident: ${outcome?.state ?: "review_required"}. SMS failures: ${outcome?.failed?.size ?: 0}." +
+      (if(failureDetails.isNotBlank()) " SMS: $failureDetails." else "") + (if(callDetail.isNotBlank()) " Call: $callDetail." else "") +
       if(outcome?.journalDegraded==true) " Journal unavailable; history may be incomplete." else ""
     prefs.edit().putString("lastEvent", status).apply()
     val update = notificationBuilder(ALERT_CHANNEL)

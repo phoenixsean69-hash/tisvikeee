@@ -1,0 +1,67 @@
+{
+  "expo": {
+    "name": "Tisvike",
+    "slug": "tisvike",
+    "scheme": "tisvike",
+    "version": "3.4.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "light",
+    "backgroundColor": "#F4F7FB",
+    "android": {
+      "package": "com.tisvike.uipreview",
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/adaptive-icon.png",
+        "backgroundColor": "#FFFFFF"
+      },
+      "permissions": [
+        "ACCESS_COARSE_LOCATION",
+        "ACCESS_FINE_LOCATION",
+        "SEND_SMS",
+        "CALL_PHONE",
+        "VIBRATE",
+        "FOREGROUND_SERVICE",
+        "FOREGROUND_SERVICE_SPECIAL_USE",
+        "FOREGROUND_SERVICE_LOCATION",
+        "WAKE_LOCK",
+        "POST_NOTIFICATIONS"
+      ],
+      "versionCode": 34
+    },
+    "ios": {
+      "supportsTablet": true,
+      "infoPlist": {
+        "NSLocationWhenInUseUsageDescription": "Tisvike uses your location only when you request to include it in a safety message or check your pickup location."
+      }
+    },
+    "extra": {
+      "mode": "lock-screen-safety-beta",
+      "automaticSOS": "opt-in",
+      "foregroundService": "manual-start",
+      "backgroundTracking": "only while foreground service survives",
+      "eas": {
+        "projectId": "681a53fe-117e-4bf7-8797-313bb9cdc44b"
+      }
+    },
+    "plugins": [
+      "expo-audio",
+      "./plugins/withVolumeShakeGate",
+      [
+        "expo-image-picker",
+        {
+          "cameraPermission": "Allow Tisvike to capture your driver identity evidence.",
+          "photosPermission": false,
+          "microphonePermission": false
+        }
+      ],
+      [
+        "expo-speech-recognition",
+        {
+          "microphonePermission": "Allow Tisvike to recognize a command when you tap its microphone.",
+          "speechRecognitionPermission": "Allow Tisvike to recognize your spoken commands."
+        }
+      ],
+      "expo-font"
+    ]
+  }
+}

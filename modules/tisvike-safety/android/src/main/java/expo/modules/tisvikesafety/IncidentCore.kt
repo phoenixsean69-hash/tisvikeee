@@ -2,7 +2,10 @@ package expo.modules.tisvikesafety
 
 /** TVP v1 local incident envelope. This is not a wire protocol or recipient ACK. */
 data class Incident(val id: String, val source: String, val created: Long, val priority: Int = 0, val version: Int = 1)
-data class DispatchResult(val submitted: List<Int>, val failed: List<Int>, val callIndex: Int?, val callFailed: Boolean, val state: String, val journalDegraded: Boolean = false)
+// SMS_DIAGNOSTICS_V1: controlled messages only; no recipient numbers or message content.
+class SafetyActionFailure(message: String, cause: Throwable? = null): IllegalStateException(message, cause)
+private fun safeFailure(e: Exception): String = if (e is SafetyActionFailure) e.message ?: "Safety action failed" else "Android action failed (${e.javaClass.simpleName})"
+data class DispatchResult(val submitted: List<Int>, val failed: List<Int>, val callIndex: Int?, val callFailed: Boolean, val state: String, val journalDegraded: Boolean = false, val smsErrors: Map<String,String> = emptyMap(), val callError: String? = null)
 interface IncidentStore {
   fun state(id: String): String?
   fun create(event: Incident, state: String)
@@ -38,17 +41,18 @@ class IncidentCore(private val store: IncidentStore) {
     transition(event.id,"dispatching")
     val submitted = mutableListOf<Int>(); val failed = mutableListOf<Int>(); var callIndex: Int? = null
     var stopped = false
+    val smsErrors = mutableMapOf<String,String>(); var callError: String? = null
     if (sms) for (i in 0 until count) {
       if (!allowed()) { stopped = true; break }
       action(event.id,"sms",i,"attempting")
-      val receipt = try { send(i) } catch (_: Exception) { null }
+      val receipt = try { send(i) } catch (e: Exception) { smsErrors[i.toString()] = safeFailure(e); null }
       if (receipt == null) { failed.add(i); action(event.id,"sms",i,"failed_or_uncertain") }
       else { submitted.add(i); action(event.id,"sms",i,"submitted",receipt) }
     }
     if (calls) for (i in 0 until count) {
       if (!allowed()) { stopped = true; break }
       action(event.id,"call",i,"attempting")
-      val requested = try { call(i); true } catch (_: Exception) { false }
+      val requested = try { call(i); true } catch (e: Exception) { callError = safeFailure(e); false }
       action(event.id,"call",i,if(requested) "requested" else "failed_or_uncertain")
       if (requested) { callIndex=i; break }
       // A thrown Telecom request may be ambiguous. Do not dial another number automatically.
@@ -57,6 +61,6 @@ class IncidentCore(private val store: IncidentStore) {
     val callFailed = calls && callIndex == null
     val end = if(stopped) "partially_cancelled" else if(failed.isNotEmpty() || callFailed) "review_required" else "attempts_recorded"
     transition(event.id,end)
-    return DispatchResult(submitted,failed,callIndex,callFailed,end,degraded)
+    return DispatchResult(submitted,failed,callIndex,callFailed,end,degraded,smsErrors,callError)
   }
 }

@@ -24,7 +24,9 @@
         "FOREGROUND_SERVICE_SPECIAL_USE",
         "FOREGROUND_SERVICE_LOCATION",
         "WAKE_LOCK",
-        "POST_NOTIFICATIONS"
+        "POST_NOTIFICATIONS",
+        "RECORD_AUDIO",
+        "FOREGROUND_SERVICE_MICROPHONE"
       ],
       "versionCode": 34
     },
@@ -51,7 +53,7 @@
         {
           "cameraPermission": "Allow Tisvike to capture your driver identity evidence.",
           "photosPermission": false,
-          "microphonePermission": false
+          "microphonePermission": "Allow Tisvike to recognise your voice commands."
         }
       ],
       [

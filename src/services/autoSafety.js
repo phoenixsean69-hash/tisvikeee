@@ -37,7 +37,7 @@ export async function runEmergency({ contacts, automaticSms = true, automaticCal
   const body = pickupSosMessage(location);
   if(dispatch){
     const r=await dispatch(contacts.map(c=>c.phone),body,automaticSms,automaticCall);
-    return {submitted:r.submitted.map(i=>contacts[i].name),failed:r.failed.map(i=>contacts[i].name+': failed or outcome uncertain'),call:r.callIndex>=0?'attempted: '+contacts[r.callIndex].name:r.callFailed?'failed or uncertain':'not_requested',locationIncluded:!!location,incidentState:r.state,journalDegraded:r.journalDegraded,incidentId:r.id};
+    return {submitted:r.submitted.map(i=>contacts[i].name),failed:r.failed.map(i=>contacts[i].name+': '+(r.smsErrors?.[String(i)] || 'failed or outcome uncertain')),call:r.callIndex>=0?'attempted: '+contacts[r.callIndex].name:r.callFailed?(r.callError || 'failed or uncertain'):'not_requested',locationIncluded:!!location,incidentState:r.state,journalDegraded:r.journalDegraded,incidentId:r.id};
   }
   const result = { submitted: [], failed: [], call: 'not_requested', locationIncluded: !!location };
   if (automaticSms) {

@@ -18,6 +18,15 @@ import org.json.JSONArray
 class TisvikeSafetyModule : Module() {
   override fun definition() = ModuleDefinition {
     Name("TisvikeSafety")
+    // INZWI_V1_NATIVE_TEST: test-only, no SMS, GPS, network or bookings.
+    AsyncFunction("startInzwi") { owner: String ->
+      val context = appContext.reactContext ?: error("Android context unavailable")
+      val activity = appContext.currentActivity ?: error("Open Tisvike first")
+      check(!activity.isFinishing && activity.hasWindowFocus()) { "Start Inzwi while Tisvike is visible" }
+      InzwiService.arm(context,owner)
+    }
+    Function("stopInzwi") { val context=appContext.reactContext ?: error("Android context unavailable"); InzwiService.disarm(context); true }
+    Function("inzwiStatus") { owner: String -> InzwiService.snapshot(owner) }
     Function("armVolumeCall") { number: String, testOnly: Boolean ->
       val context = appContext.reactContext ?: error("Android context unavailable")
       VolumeCallGate.arm(context, number, testOnly)
@@ -38,7 +47,7 @@ class TisvikeSafetyModule : Module() {
       require(valid.size in 1..10 && valid.distinct().size==valid.size && (sms || calls) && text.isNotBlank())
       val event=NetCoreJournal.event("manual_sos")
       val result=NetCoreJournal.dispatch(context,event,valid,text,sms,calls) { true }
-      mapOf("id" to event.id,"state" to result.state,"submitted" to result.submitted,"failed" to result.failed,"callIndex" to (result.callIndex ?: -1),"callFailed" to result.callFailed,"journalDegraded" to result.journalDegraded)
+      mapOf("id" to event.id,"state" to result.state,"submitted" to result.submitted,"failed" to result.failed,"callIndex" to (result.callIndex ?: -1),"callFailed" to result.callFailed,"journalDegraded" to result.journalDegraded,"smsErrors" to result.smsErrors,"callError" to (result.callError ?: ""))
     }
     AsyncFunction("smsReceiptSnapshot") { val context = appContext.reactContext ?: error("Android context unavailable"); SmsReceipts.snapshot(context) }
     AsyncFunction("getSmsVoiceFeedback") { val context = appContext.reactContext ?: error("Android context unavailable"); context.getSharedPreferences("tisvike_voice_feedback", Context.MODE_PRIVATE).getBoolean("sms_voice", true) }

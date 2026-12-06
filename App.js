@@ -21,6 +21,7 @@ import RegisterVehicle from './src/features/driver/RegisterVehicle';
 import {resolveRoute,visibleWorkspaceTab} from './src/navigation/workspaces';
 import AuthScreen from './src/screens/AuthScreen';
 import useMobileAccount from './src/features/auth/useMobileAccount';
+import InzwiPanel, {stopInzwi} from './src/features/user/InzwiPanel'; // INZWI_V1_NATIVE_TEST
 import AccountPanel from './src/screens/AccountPanel';
 import {Journeys} from './src/screens/Workspace';
 import RolePanel from './src/screens/RolePanel';
@@ -51,6 +52,8 @@ export default function App() {
   const mobileAccount = useMobileAccount();
   const mobileRole = useMobileRole(mobileAccount);
   const mode = accountRoute(mobileAccount, mobileRole);
+  const inzwiOwner = mode==='user' ? mobileAccount.user?.id : null;
+  useEffect(()=>{stopInzwi();},[inzwiOwner]);
   const testActivity = __DEV__ && mode==='driver' && mobileAccount.user?.id==='6b13b90900002349f633';
   const activitySnapshot=useDriverData('activity',mobileAccount,testActivity);
   const vehicleSnapshot=useDriverData('vehicle',mobileAccount,mode==='driver');
@@ -434,6 +437,7 @@ export default function App() {
   }
 
   async function prepareSOS() {
+    stopInzwi();
     if (!emergencyContacts.length) { notice('Add an emergency contact','Save a trusted contact in Profile first.'); return; }
     if (emergencyRunning.current) { notice('Safety action in progress','An emergency action is already being attempted.'); return; }
     Alert.alert('Send SOS and call?', `Tisvike will try to send: "Please come pick me up, I'm at [GPS]" to saved contacts, then call the first contact. SMS may cost money; GPS may be unavailable. Android may block direct calls.`, [
@@ -569,7 +573,7 @@ export default function App() {
       ? <RegisterVehicle key={mobileAccount.user.id} c={c} account={mobileAccount} onBack={()=>navigate('home')} notice={notice} />
       : feature === 'facts' || feature === 'assistant'
       ? <Feature key={feature} type={feature} c={c} goBack={() => setFeature(null)} onHelp={() => navigate('sos')} />
-      : <Tools key={feature} type={feature} c={c} model={model} patch={patch}
+      : <Tools key={feature} type={feature} c={c} model={model} patch={patch} voiceRide={mode==='user'?<InzwiPanel c={c} account={mobileAccount} notice={notice}/>:null}
           goBack={() => feature === 'tools' ? setFeature(null) : setFeature('tools')}
           onTool={openTool} onNavigate={navigate} onHelp={() => navigate('sos')}
           onTest={() => armAlert('Test alarm', true)} onMotion={changeSafety}
