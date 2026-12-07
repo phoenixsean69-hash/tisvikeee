@@ -7,7 +7,7 @@ export function decodeWorkspace(raw){
   const x=JSON.parse(raw);if(x?.version!==1)return null;
   if(x.kind==='signedOut')return {version:1,kind:'signedOut'};
   const u=x.user,p=x.profile;
-  if(x.kind!=='workspace'||!u||typeof u.id!=='string'||!u.id||u.id.length>36||typeof u.name!=='string'||u.name.length>128||!p||p.id!==u.id||!['user','driver'].includes(p.role)||p.accountStatus!=='active'||!Number.isFinite(x.confirmedAt)||x.confirmedAt<=0)return null;
+  if(x.kind!=='workspace'||!u||typeof u.id!=='string'||!u.id||u.id.length>36||typeof u.name!=='string'||u.name.length>128||!p||p.id!==u.id||!['user','driver','trusted_user'].includes(p.role)||p.accountStatus!=='active'||!Number.isFinite(x.confirmedAt)||x.confirmedAt<=0)return null;
   return {version:1,kind:'workspace',user:{id:u.id,name:u.name,emailVerified:u.emailVerified===true},profile:{id:p.id,role:p.role,accountStatus:'active'},confirmedAt:x.confirmedAt};
  }catch(_){return null;}
 }
@@ -78,7 +78,7 @@ export function createWorkspaceController({storage,auth,profile,validateProfile,
   // Do not tear down a valid local workspace during background validation.
   if(snapshot&&state.user?.id===snapshot.user.id){
    // Preserve a confirmed driver workspace while foreground revalidation is in flight. Actual rejection still clears it.
-   if(!(state.status==='signedIn'&&state.onlineConfirmed&&snapshot.profile.role==='driver'))emit(cached(snapshot,'Checking saved account in the background.'));
+   if(!(state.status==='signedIn'&&state.onlineConfirmed&&['driver','trusted_user','user'].includes(snapshot.profile.role)))emit(cached(snapshot,'Checking saved account in the background.'));
   }else if(state.status!=='signedOut')emit({...state,onlineConfirmed:false});
   const job=check(t).finally(()=>{if(refreshing===job)refreshing=null;});refreshing=job;return job;
  }

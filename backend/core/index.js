@@ -23,8 +23,14 @@ export function createHandler({fetcher=fetch,env=process.env}={}) {
 
    // TISVIKE_COMBINED_RELEASE_V2
 
+   // TISVIKE_TRUSTED_USER_V1
+   if(typeof input?.op==='string'&&input.op.startsWith('trusted.')){if(req.bodyText.length>2048)return fail(400,'invalid_request');const {handleTrusted}=await import('./trusted-users.js');return await handleTrusted({input,id,server,request,reply,fail});}
+   if(typeof input?.op==='string'&&input.op.startsWith('onlineRide.')){if(req.bodyText.length>2048)return fail(400,'invalid_request');const {handleOnlineRide}=await import('./ways-link.js');return await handleOnlineRide({input,id,server,request,reply,fail});}
+   if(typeof input?.op==='string'&&input.op.startsWith('report.')){if(req.bodyText.length>2048)return fail(400,'invalid_request');const {handleJourneyReports}=await import('./journey-report.js');return await handleJourneyReports({input,id,server,request,reply,fail});}
+   // W02: authenticated link and tracking eligibility, no GPS data yet.
+   if(['ways.request.create','ways.journeys.list','ways.driver.active','ways.location.publish','ways.monitor.list'].includes(input?.op)){if(req.bodyText.length>2048)return fail(400,'invalid_request');const {handleWaysLink}=await import('./ways-link.js');const {recordReportFix}=await import('./journey-report.js');return await handleWaysLink({input,id,server,request,reply,fail,recordReportFix});}
    // TISVIKE_SMS_FIRST_V1 - only the authenticated driver records SMS pickups.
-   if(['smsTrip.list','smsTrip.accept','smsTrip.complete','smsTrip.cancel'].includes(input?.op)){if(req.bodyText.length>2048)return fail(400,'invalid_request');const {handleSmsTrips}=await import('./sms-trips.js');return await handleSmsTrips({input,id,server,request,reply,fail});}
+   if(['smsTrip.list','smsTrip.accept','smsTrip.complete','smsTrip.cancel'].includes(input?.op)){if(req.bodyText.length>2048)return fail(400,'invalid_request');const {handleSmsTrips}=await import('./sms-trips.js');const {archiveCompletedTrip}=await import('./journey-report.js');return await handleSmsTrips({input,id,server,request,reply,fail,archiveCompletedTrip});}
    // M12: authenticated own-vehicle details.
    if(input?.op==='vehicle.get'){if(req.bodyText.length>2048)return fail(400,'invalid_request');const {handleDriverVehicle}=await import('./driver-vehicle.js');return await handleDriverVehicle({input,id,server,request,reply,fail});}
    // M11B_ACTIVITY: read-only development activity.
@@ -44,7 +50,7 @@ export function createHandler({fetcher=fetch,env=process.env}={}) {
    const path='/tablesdb/tisvike/tables/profiles/rows',rowPath=path+'/'+encodeURIComponent(id);
    const read=()=>request(rowPath,server);
    const publicProfile=(p)=>{
-    if(p.$id!==id||!['user','driver'].includes(p.role)||!['active','suspended'].includes(p.accountStatus))return fail(503,'invalid_profile');
+    if(p.$id!==id||!['user','driver','trusted_user'].includes(p.role)||!['active','suspended'].includes(p.accountStatus))return fail(503,'invalid_profile');
     return reply(200,{ok:true,profile:{id,role:p.role,accountStatus:p.accountStatus}});
    };
    const old=await read();
@@ -53,7 +59,7 @@ export function createHandler({fetcher=fetch,env=process.env}={}) {
    if(input.op==='get')return reply(200,{ok:true,profile:null});
    const role=input.role,phone=typeof input.phone==='string'?input.phone.trim().replace(/[ ()-]/g,''):'',region=typeof input.region==='string'?input.region.trim():'';
    const fullName=typeof u.body.name==='string'?u.body.name.trim():'';
-   if(!['user','driver'].includes(role)||!/^\+263[0-9]{9}$/.test(phone)||region.length>100||(role==='driver'&&region.length<2)||fullName.length<2||fullName.length>128)return fail(400,'invalid_profile_details');
+   if(!['user','driver','trusted_user'].includes(role)||!/^\+263[0-9]{9}$/.test(phone)||region.length>100||(role==='driver'&&region.length<2)||fullName.length<2||fullName.length>128)return fail(400,'invalid_profile_details');
    const created=await request(path,server,'POST',{rowId:id,data:{role,phone,region,fullName,accountStatus:'active'},permissions:[]});
    if(created.status===201||created.status===200)return publicProfile(created.body);
    if(created.status===409){const winner=await read();if(winner.status===200){if(winner.body.role!==role)return fail(409,'role_already_selected');return publicProfile(winner.body);}}

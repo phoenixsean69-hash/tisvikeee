@@ -1,5 +1,0 @@
-[
-  "src/services/safetyLocation.js",
-  "src/screens/SafetyLocationPanel.js",
-  "modules/tisvike-safety/android/src/main/java/expo/modules/tisvikesafety/LockedSafetyLocation.kt"
-]

@@ -59,6 +59,9 @@ export function cleanData(input) {
       destLon: validCoords(trip.destLat, trip.destLon) ? trip.destLon : null,
       startedAt: trip.startedAt, mode: trip.mode === 'trusted' ? 'trusted' : 'other',
       driverName: String(trip.driverName || '').slice(0, 60),
+      requestId: /^[a-f0-9]{32}$/.test(trip.requestId||'')?trip.requestId:null,
+      owner: /^[A-Za-z0-9][A-Za-z0-9._-]{0,35}$/.test(trip.owner||'')?trip.owner:null,
+      delivery: ['online','sms','unconfirmed'].includes(trip.delivery)?trip.delivery:null,
     } : null,
     safety: {
       enabled: safety.enabled === true && safety.consentedV32 === true,

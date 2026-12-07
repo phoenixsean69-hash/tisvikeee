@@ -1,5 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<resources>
-    <string name="tisvike_locked_volume_label">Tisvike locked safety shortcut</string>
-    <string name="tisvike_locked_volume_description">Observe Volume UP holds only to arm an already running safety monitor on a locked phone. No screen content is accessed, no key history is saved, and no data is sent. Normal volume controls remain available. Disable at any time in Accessibility settings.</string>
-</resources>
