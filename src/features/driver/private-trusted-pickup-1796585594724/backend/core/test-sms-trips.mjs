@@ -1,0 +1,34 @@
+import assert from 'node:assert/strict';
+import {handleSmsTrips} from './sms-trips.js';
+const driver='driver-a',other='driver-b',user='passenger-a',req='1'.repeat(32),second='2'.repeat(32),third='3'.repeat(32),fourth='4'.repeat(32),now=()=>1796500000000;
+const events=new Map();const fixture=new Map();const tables='/tablesdb/tisvike/tables/';const table='sms_driver_trip_events_v1';let publicTable=false,failPost=false,checks=0;
+for(const id of [driver,other]){fixture.set('profiles/'+id,{$id:id,role:'driver',accountStatus:'active'});fixture.set('driver_availability/'+id,{$id:id,driverId:'reg-'+id,approved:true,$permissions:[]});fixture.set('drivers/reg-'+id,{$id:'reg-'+id,accountId:id,plate:'AGB 1234',archived:false});fixture.set('driver_identity/reg-'+id,{$id:'reg-'+id,reviewedBy:'reviewer',reviewedAt:'2026-01-01',licenceExpiresAt:'2028-01-01',nationalIdNumber:'actual-id',licenceNumber:'actual-licence'});}
+fixture.set('profiles/'+user,{$id:user,role:'user',accountStatus:'active'});
+const ret=(status,body)=>({status,body});
+async function request(path,server,method='GET',data){const u=new URL('https://fixture.invalid'+path);const p=u.pathname.slice(tables.length);if(!u.pathname.startsWith(tables))return ret(500,{});if(p===table)return ret(200,{enabled:true,rowSecurity:true,$permissions:publicTable?['read("any")']:[]});if(p===table+'/indexes/driver_events')return ret(200,{status:'available',type:'key',attributes:['driverAccountId']});if(p===table+'/rows'&&method==='POST'){if(failPost)return ret(503,{});if(events.has(data.rowId))return ret(409,{});assert.deepEqual(data.permissions,[]);events.set(data.rowId,{$id:data.rowId,$permissions:[],...data.data});return ret(201,events.get(data.rowId));}if(p===table+'/rows'){const filters=u.searchParams.getAll('queries[]').map(JSON.parse),owner=filters.find(q=>q.method==='equal')?.values[0];return ret(200,{rows:[...events.values()].filter(e=>e.driverAccountId===owner)});}const parts=p.split('/rows/');const r=parts[0]===table?events.get(parts[1]):fixture.get(parts.join('/'));return r?ret(200,r):ret(404,{type:'row_not_found'});}
+async function run(id,input){let result;await handleSmsTrips({input,id,server:{},request,now,reply:(status,body)=>{result={status,...body}},fail:(status,error)=>{result={status,error}}});return result;}
+const accept=(id=requestId(),dest='Chipadze')=>({op:'smsTrip.accept',requestId:id,destination:dest});function requestId(){return req;}
+const complete=(requestId=req,cashCents=300)=>({op:'smsTrip.complete',requestId,cashCents});const cancel=requestId=>({op:'smsTrip.cancel',requestId});const list=id=>run(id,{op:'smsTrip.list'});
+async function check(name,fn){await fn();checks++;console.log('PASS '+name);}
+await check('passenger cannot call driver accounting',async()=>assert.equal((await run(user,accept())).status,403));
+await check('private schema required',async()=>{publicTable=true;assert.equal((await run(driver,accept())).status,503);publicTable=false});
+await check('no trip before acceptance',async()=>assert.equal((await run(driver,complete())).status,409));
+await check('unapproved driver blocked',async()=>{fixture.get('driver_availability/'+driver).approved=false;assert.equal((await run(driver,accept())).status,403);fixture.get('driver_availability/'+driver).approved=true});
+await check('expired licence blocked',async()=>{const f=fixture.get('driver_identity/reg-'+driver);f.licenceExpiresAt='2020-01-01';assert.equal((await run(driver,accept())).status,403);f.licenceExpiresAt='2028-01-01'});
+await check('development-only account blocked',async()=>{fixture.set('profiles/6b13b90900002349f633',{$id:'6b13b90900002349f633',role:'driver',accountStatus:'active'});assert.equal((await run('6b13b90900002349f633',accept())).status,403)});
+await check('request validation',async()=>{assert.equal((await run(driver,accept('bad'))).status,400);assert.equal((await run(driver,accept(req,'bad\nlabel'))).status,400);assert.equal((await run(driver,{...accept(),sender:'+263771234567'})).status,400)});
+await check('acceptance does not increment completed count',async()=>{assert.equal((await run(driver,accept())).status,200);assert.equal((await list(driver)).completedCount,0)});
+await check('idempotent acceptance',async()=>{assert.equal((await run(driver,accept())).status,200);assert.equal(events.size,1)});
+await check('conflicting acceptance rejected',async()=>assert.equal((await run(driver,accept(req,'Different destination'))).status,409));
+await check('other driver cannot complete accepted request',async()=>assert.equal((await run(other,complete())).status,409));
+await check('invalid fare rejected',async()=>{assert.equal((await run(driver,complete(req,-2))).status,400);assert.equal((await run(driver,complete(req,1.5))).status,400)});
+await check('failed store leaves count unchanged',async()=>{failPost=true;assert.equal((await run(driver,complete())).status,503);failPost=false;assert.equal((await list(driver)).completedCount,0)});
+await check('concurrent completion counted once',async()=>{const r=await Promise.all([run(driver,complete()),run(driver,complete()),run(driver,complete())]);assert(r.every(x=>x.status===200));assert.equal((await list(driver)).completedCount,1);assert.equal((await list(driver)).recordedCashCents,300)});
+await check('conflicting fare cannot overwrite completion',async()=>assert.equal((await run(driver,complete(req,400))).status,409));
+await check('completed trip cannot cancel or reopen',async()=>{assert.equal((await run(driver,cancel(req))).status,409);assert.equal((await run(driver,accept())).status,409)});
+await check('cancelled ride adds no trip',async()=>{assert.equal((await run(driver,accept(second))).status,200);assert.equal((await run(driver,cancel(second))).status,200);assert.equal((await list(driver)).completedCount,1);assert.equal((await run(driver,complete(second))).status,409)});
+await check('unknown cash remains unknown',async()=>{await run(driver,accept(third));await run(driver,complete(third,-1));const v=await list(driver);assert.equal(v.completedCount,2);assert.equal(v.cashRecordedCount,1);assert.equal(v.recordedCashCents,300)});
+await check('competing cancel/complete admit one terminal state',async()=>{await run(driver,accept(fourth));const r=await Promise.all([run(driver,cancel(fourth)),run(driver,complete(fourth))]);assert.equal(r.filter(x=>x.status===200).length,1);assert.equal(r.filter(x=>x.status===409).length,1)});
+await check('history isolated by authenticated driver',async()=>{assert.equal((await list(other)).completedCount,0);assert.equal((await list(other)).events.length,0);assert((await list(driver)).events.length>0)});
+await check('no passenger phone or GPS stored',async()=>assert([...events.values()].every(e=>!Object.keys(e).some(k=>/phone|sender|pickup|lat|lon/i.test(k)))));
+console.log(`PASS ${checks} SMS driver accounting tests (simulated Appwrite, no real calls)`);
