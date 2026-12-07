@@ -1,0 +1,14 @@
+import React,{useEffect,useRef,useState} from 'react';
+import {View} from 'react-native';
+import {Card,Label,Action,ScreenHeading} from '../components/UI';
+import {getAvailabilityService,watchTrustedChanges} from '../config/appwrite';
+import {useRideEvents} from '../features/ways/useRideEvents';
+import {downloadJourneyReport} from '../features/ways/journey-download';
+export default function TrustedAlerts({c,account}){
+ const owner=account?.user?.id,online=account?.status==='signedIn'&&account.onlineConfirmed===true;const [rows,setRows]=useState([]),[error,setError]=useState(''),[busy,setBusy]=useState(null),[revision,setRevision]=useState(0),[status,setStatus]=useState('');const current=useRef({owner,online});current.current={owner,online};const lock=useRef(false);
+ useEffect(()=>{if(!owner||!online)return;return watchTrustedChanges(owner,()=>setRevision(x=>x+1),()=>{},'trusted_signals');},[owner,online]);
+ useEffect(()=>{if(!online){setRows([]);setStatus('');}},[owner,online]);
+ useRideEvents(owner,online,async valid=>{const r=await getAvailabilityService().run({op:'report.list'});if(!valid())return;if(!Array.isArray(r.reports))throw Error('Invalid reports');setRows(r.reports);setError('');},()=>{setRows([]);setError('Reports could not be confirmed. Try again when connected.');},String(revision));
+ async function save(r){if(lock.current||!online)return;lock.current=true;setBusy(r.requestId);setStatus('');const valid=()=>current.current.owner===owner&&current.current.online;try{const result=await downloadJourneyReport(owner,r.requestId,valid,true);if(valid())setStatus(result);}catch(_){if(valid())setStatus('Download not confirmed. Retry when connected.');}finally{lock.current=false;setBusy(null);}}
+ return <View><ScreenHeading c={c} title="Alerts" subtitle="Completed journey reports"/>{!online?<Label color={c.muted}>Connect to view authorised reports.</Label>:null}{error?<Label color={c.red}>{error}</Label>:null}{status?<Label color={c.muted}>{status}</Label>:null}{online&&!rows.length&&!error?<Card c={c}><Label color={c.ink} weight="800">No journey reports yet</Label><Label color={c.muted}>Completed shared journeys appear here automatically.</Label></Card>:null}{online?rows.map(r=><Card c={c} key={r.requestId}><Label color={c.ink} size={19} weight="800">Journey completed</Label><Label color={c.ink}>{r.passengerName}</Label><Label color={c.muted}>Driver: {r.driverName}</Label><Label color={c.muted}>Destination: {r.destination}</Label><Label color={c.muted}>{new Date(r.completedAt).toLocaleString()}</Label><Action c={c} title={busy===r.requestId?'Preparing PDF...':'Download journey PDF'} tone="outline" disabled={!!busy} onPress={()=>save(r)}/></Card>):null}<Label color={c.muted} size={12}>Journey reports are not emergency notifications. Keep downloaded copies private.</Label></View>;
+}

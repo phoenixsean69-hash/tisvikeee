@@ -25,10 +25,12 @@
     "test:m04b": "node scripts/test-m04b.cjs",
     "test:m04d": "node scripts/test-m04d.cjs",
     "test:m05a": "node scripts/test-m05a.cjs",
-    "test:unified": "node scripts/test-unified.cjs"
+    "test:unified": "node scripts/test-unified.cjs",
+    "postinstall": "node scripts/fix-appwrite-realtime.cjs --postinstall"
   },
   "dependencies": {
     "@expo-google-fonts/rubik": "^0.4.2",
+    "@expo/metro-runtime": "~58.0.18",
     "@react-native-async-storage/async-storage": "2.2.0",
     "expo": "~58.0.26",
     "expo-audio": "~58.0.12",
@@ -45,9 +47,11 @@
     "expo-speech-recognition": "58.1.1",
     "pdf-lib": "1.17.1",
     "react": "19.3.0",
+    "react-dom": "19.3.0",
     "react-native": "0.88.1",
     "react-native-appwrite": "^3.5.2",
     "react-native-url-polyfill": "^4.0.0",
+    "react-native-web": "^0.21.4",
     "react-native-webview": "14.0.1"
   },
   "devDependencies": {

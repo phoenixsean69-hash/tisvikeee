@@ -14,6 +14,10 @@ import Home from './src/screens/Home';
 import Ride from './src/screens/Ride';
 import {useDriverPickup,DriverPickupPanel,DriverPickupModal,pickupRequestId} from './src/screens/DriverPickup'; // TISVIKE_SMS_FIRST_V1
 import {createPickupSms} from './src/services/pickup-sms';
+import {getAvailabilityService} from './src/config/appwrite';
+import {PlatformAlert} from './src/services/platform-alert';
+import {usePassengerRide,useTrustedRideNotice} from './src/features/ways/useRideEvents';
+import * as RideLocation from 'expo-location';
 // Earlier marketplace modules are retained on disk but no longer used by passenger mode.
 import JourneySharing from './src/screens/JourneySharing';
 import SOS from './src/screens/SOS';
@@ -28,6 +32,10 @@ import InzwiPanel, {stopInzwi} from './src/features/user/InzwiPanel'; // INZWI_V
 import AccountPanel from './src/screens/AccountPanel';
 import {Journeys} from './src/screens/Workspace';
 import RolePanel from './src/screens/RolePanel';
+import TrustedWorkspace from './src/screens/TrustedWorkspace';
+import useWaysDriver from './src/features/ways/useWaysDriver';
+// TISVIKE_PROFILE_TRUSTED_CONTACTS_V1
+import TrustedPeople from './src/screens/TrustedPeople';
 import useMobileRole from './src/features/auth/useMobileRole';
 import {accountRoute} from './src/features/auth/profile-core';
 import {DriverDashboard, DriverRideFlow, DriverTripHistory, DriverEarnings, DriverProfile} from './src/features/driver/DriverScreens';
@@ -60,6 +68,7 @@ export default function App() {
   const mobileRole = useMobileRole(mobileAccount);
   const mode = accountRoute(mobileAccount, mobileRole);
   const safetyLocationOwner=mode==='user'?mobileAccount.user?.id||null:null;
+  const rideOwner=useRef(safetyLocationOwner);rideOwner.current=safetyLocationOwner;
   const previousSafetyOwner=useRef(null);
   useEffect(()=>{
     const previous=previousSafetyOwner.current;
@@ -534,39 +543,45 @@ export default function App() {
 
   async function requestPickup({place,driver}) {
     if (!place || !driver) { notice('Choose a place and driver', 'Set up saved places and a trusted driver first.'); return; }
-    Alert.alert(`Ask ${driver.name} to pick you up?`,
-      `Pickup: your current GPS location. Destination: ${place.label}.\nA driver is NOT booked until they confirm directly.`,[
+    const owner=mode==='user'?mobileAccount.user?.id:null;
+    PlatformAlert.alert(`Ask ${driver.name} to pick you up?`,
+      `Pickup: your current GPS location. Destination: ${place.label}.\nWhen connected, the request is delivered in Tisvike. SMS is the fallback. Your accepted Trusted Users can monitor the assigned driver after acceptance and download the completed journey report with recorded GPS samples. Live tracking ends at completion or cancellation.`,[
       {text:'Cancel',style:'cancel'},
       {text:'Ask driver',onPress:()=>execute(async()=>{
-        let gps=null;try{gps=await currentPosition({quick:true});}catch(_){} // Never guess pickup coordinates.
+        let gps=null;try{const permission=await RideLocation.requestForegroundPermissionsAsync();if(permission.status==='granted')gps=await currentPosition({quick:true});}catch(_){}
+        if(owner!==rideOwner.current)return;
         setPosition(gps);
-        const message=createPickupSms(place,gps,pickupRequestId());
-        let sentDirect=false;
-        if (nativeReady()) {
-          const status=await requestSafetyPermissions({sms:true,calls:false});
-          if (status.smsGranted) {
-            try { await sendDirectSms(driver.phone,message); sentDirect=true; }
-            catch (_) { sentDirect=false; }
+        const requestId=pickupRequestId(), destination=String(place.label||'').replace(/[^ -~]/g,' ').replace(/\s+/g,' ').trim().slice(0,64);
+        const message=createPickupSms(place,gps,requestId),pickup=message.split('\n')[1].slice(8),drop=message.split('\n')[3].slice(6);
+        let onlineSent=false,attempted=false;
+        if(owner&&mobileAccount.status==='signedIn'&&mobileAccount.onlineConfirmed===true){
+          attempted=true;try{const r=await getAvailabilityService().run({op:'onlineRide.create',requestId,driverPhone:driver.phone,destination,pickup,drop});
+            if(r.delivered===true&&r.requestId===requestId)onlineSent=true;
+            else if(r.reason==='driver_off_duty'||r.reason==='driver_verification_required'){PlatformAlert.alert('Driver unavailable',r.reason==='driver_off_duty'?'This driver is not accepting rides. Choose another driver.':'This driver has not completed verification for internet rides. Choose a verified driver.');return;}
+            else if(r.reason==='driver_not_registered')attempted=false;else throw Error('online_request_unconfirmed');
+          }catch(e){if(['access_denied','sign_in_required','invalid_request','ways_request_limit','ride_request_conflict'].includes(e?.message)){PlatformAlert.alert('Ride request not sent','Check your account and request details before trying again.');return;}}
+        }
+        if(owner!==rideOwner.current)return;
+        if(!onlineSent){
+          if(Platform.OS==='web'){PlatformAlert.alert('SMS fallback unavailable','Use a physical Android phone to send an SMS pickup request. An internet request may be pending if the response was interrupted.');if(!attempted)return;}
+          else{
+            let sentDirect=false;
+            if(nativeReady()){const status=await requestSafetyPermissions({sms:true,calls:false});if(status.smsGranted){try{await sendDirectSms(driver.phone,message);sentDirect=true;}catch(_){}}}
+            if(!sentDirect){const result=await openSms([driver.phone],message);if(result?.result==='cancelled'&&!attempted){notice('Pickup request cancelled','No journey was started.');return;}
+              if(result?.result!=='sent'&&!attempted){const confirmed=await new Promise(resolve=>Alert.alert('Did you send the pickup message?','SMS sending was not confirmed.',[{text:'Not sent',style:'cancel',onPress:()=>resolve(false)},{text:'I sent it',onPress:()=>resolve(true)}],{cancelable:true,onDismiss:()=>resolve(false)}));if(!confirmed)return;}}
           }
         }
-        if (!sentDirect) {
-          const result=await openSms([driver.phone],message);
-          if (result?.result==='cancelled') { notice('Pickup request cancelled','No journey was started.'); return; }
-          if (result?.result !== 'sent') {
-            const confirmed = await new Promise(resolve => Alert.alert('Did you send the pickup message?', 'Android did not confirm sending. Start a local journey only if you sent the message yourself. Driver availability is still unconfirmed.', [{text:'Not sent',style:'cancel',onPress:()=>resolve(false)},{text:'I sent it',onPress:()=>resolve(true)}],{cancelable:true,onDismiss:()=>resolve(false)}));
-            if (!confirmed) return;
-          }
-        }
-        const spoke=await speakStayPut();
-        patch({trip:{destination:place.label,destLat:place.lat,destLon:place.lon,startedAt:new Date().toISOString(),mode:'trusted',driverName:driver.name}});
+        if(owner!==rideOwner.current)return;
+        if(Platform.OS!=='web')await speakStayPut().catch(()=>false);
+        if(owner!==rideOwner.current)return;
+        patch({trip:{destination:place.label,destLat:place.lat,destLon:place.lon,startedAt:new Date().toISOString(),mode:'trusted',driverName:driver.name,requestId,owner,delivery:onlineSent?'online':attempted?'unconfirmed':'sms'}});
         navigate('ride');
-        notice(sentDirect?'Pickup text submitted':'Pickup request recorded',
-          `${sentDirect?'Android accepted the SMS request but delivery is not verified.':'The pickup request was recorded locally. Message delivery is not verified.'}\n${spoke?'Voice reminder requested: Stay where you are.':'Stay where you are in a safe, well-lit place.'}\nYour driver must confirm availability.`);
+        PlatformAlert.alert(onlineSent?'Ride request sent':'Pickup request',onlineSent?'Waiting for your driver to accept in Tisvike. Stay at your pickup point.':Platform.OS==='web'?'Internet delivery was not confirmed. Check the request status before trying again.':'SMS fallback was opened or submitted. Delivery is not guaranteed. Stay in a safe place.');
       })},
     ]);
   }
   function endTrip() {
-    Alert.alert('End journey?', 'This ends your local journey log. No contacts will be automatically notified.', [
+    PlatformAlert.alert('End journey?', 'This clears your local journey view only. The driver must complete or cancel an accepted trip to stop Ways tracking.', [
       { text: 'Keep journey', style: 'cancel' },
       { text: 'End journey', onPress: () => patch({ trip: null }) },
     ]);
@@ -581,7 +596,10 @@ export default function App() {
     });
   }
 
-  const driverPickup=useDriverPickup({owner:mode==='driver'?mobileAccount.user?.id:null,online:mode==='driver'&&mobileAccount.status==='signedIn'&&mobileAccount.onlineConfirmed===true,settled:mode==='driver'||mode==='user'||mobileAccount.status==='signedOut',blocked:!!alarm||!!lockStatus.checking,notice});
+  const driverPickup=useDriverPickup({owner:mode==='driver'?mobileAccount.user?.id:null,online:mode==='driver'&&mobileAccount.status==='signedIn'&&mobileAccount.onlineConfirmed===true,settled:mode==='driver'||mode==='user'||mode==='trusted_user'||mobileAccount.status==='signedOut',blocked:!!alarm||!!lockStatus.checking,notice});
+  const waysDriverStatus=useWaysDriver({owner:driverPickup.owner,online:driverPickup.online,summary:driverPickup.summary,notice});
+  const rideStatus=usePassengerRide({owner:mode==='user'?mobileAccount.user?.id:null,online:mode==='user'&&mobileAccount.onlineConfirmed===true,trip:model.trip,notice:(t,m)=>PlatformAlert.alert(t,m)});
+  useTrustedRideNotice({owner:mode==='trusted_user'?mobileAccount.user?.id:null,online:mode==='trusted_user'&&mobileAccount.onlineConfirmed===true,notice:(t,m)=>PlatformAlert.alert(t,m)});
   if (loadError) return (
     <View style={{ flex: 1, justifyContent: 'center', padding: 24, backgroundColor: '#FFFFFF' }}>
       <Label color="#CF2738" size={24} weight="900">Could not load saved data</Label>
@@ -602,6 +620,8 @@ export default function App() {
   let screen;
   if(showAuth){
     screen=<AuthScreen c={c} account={mobileAccount} role={mobileRole} onSafety={()=>navigate('profile')} onSOS={()=>navigate('sos')}/>;
+  } else if (mode==='trusted_user'&&['home','people','ways','alerts'].includes(shownTab)) {
+    screen=<TrustedWorkspace key={mobileAccount.user?.id} c={c} account={mobileAccount} tab={shownTab} onNavigate={navigate}/>;
   } else if (shownTab === 'home' && mode === 'driver') {
     screen = <DriverDashboard c={c} onNavigate={navigate} onTool={openTool} account={mobileAccount} demo={driverDemo} onEvent={driverEvent} />;
   } else if (shownTab === 'requests' && mode === 'driver') {
@@ -617,7 +637,7 @@ export default function App() {
       onSOS={() => navigate('sos')} onContacts={() => navigate('profile')} onCheckIn={checkIn} />;
   } else if (shownTab === 'ride') {
     screen = <Ride c={c} trip={model.trip} places={model.places} drivers={trustedDrivers} onTool={openTool} rideType={rideType} contacts={emergencyContacts} accountId={mobileAccount.user?.id} accountOnline={mobileAccount.status==='signedIn'&&mobileAccount.onlineConfirmed===true}
-      onRequest={requestPickup} onEnd={endTrip} onCall={call} onFind={() => execute(findNearbyTransport)}
+      rideStatus={rideStatus} onRequest={requestPickup} onEnd={endTrip} onCall={call} onFind={() => execute(findNearbyTransport)}
       onDirections={destination => execute(() => openDirections(destination))} onShare={shareJourney}
       onSafe={checkIn} onSOS={() => navigate('sos')} onProfile={() => navigate('profile')} notice={notice} />;
   } else if (shownTab === 'sos') {
@@ -640,7 +660,7 @@ export default function App() {
           onLock={toggleLockMonitor} lockStatus={lockStatus} onCall={call} shakeSeconds={shakeSeconds} volumeAvailable={volumeGateAvailable()}
           onSms={openEmergencyComposer} notice={notice} />;
   } else {
-    screen = <>{mode!=='guest'?<><AccountPanel c={c} account={mobileAccount} /><RolePanel key={mobileAccount.user?.id||'guest'} c={c} account={mobileAccount} role={mobileRole}/></>:null}<Profile c={c} model={model} patch={patch} onChangeContacts={changeContacts} onFeature={setFeature} notice={notice}
+    screen = <>{mode!=='guest'?<><AccountPanel c={c} account={mobileAccount} /><RolePanel key={mobileAccount.user?.id||'guest'} c={c} account={mobileAccount} role={mobileRole}/></>:null}<Profile registeredPeople={mode==='user'?<TrustedPeople key={mobileAccount.user?.id+':registered'} c={c} account={mobileAccount} role="user" compact/>:null} c={c} model={model} patch={patch} onChangeContacts={changeContacts} onFeature={setFeature} notice={notice}
       onCall={call} onChangeSafety={changeSafety} nativeAvailable={nativeReady()} nativeDetails={nativeDiagnostic()} appActive={appActive} motionAvailable={motionAvailable} motionStats={motionStats} onGetGPS={()=>currentPosition()} onLockMonitor={toggleLockMonitor} lockStatus={lockStatus} /></>;
   }
   if(mode==='driver'&&shownTab==='profile'&&!feature){screen=<DriverProfile key={mobileAccount.user.id} c={c} account={mobileAccount} onTool={openTool} onNavigate={navigate}>{screen}</DriverProfile>;}
@@ -662,6 +682,7 @@ export default function App() {
           contentContainerStyle={{ paddingBottom: mode==='driver'?14:30, paddingTop: mode==='driver'?8:20, paddingHorizontal: mode==='driver'?9:18, ...(mode==='driver'?{flexGrow:1}:{}), width: '100%', maxWidth: 500, alignSelf: 'center' }}>
           {mode==='guest'&&!showAuth?<Action c={c} title="Back to sign in" tone="outline" icon="back" onPress={()=>navigate('home')}/>:null}
           {mobileAccount.status==='cached'&&mode!=='guest'?<View style={{borderColor:c.border,borderWidth:1,borderRadius:9,padding:10,marginBottom:12}}><Label color={c.muted} size={12} weight="700">Saved account - online services need a connection</Label></View>:null}
+          {mode==='driver'&&waysDriverStatus?<Label color={c.muted} size={12} style={{marginBottom:8}}>{waysDriverStatus}</Label>:null}
           {mode==='driver'&&shownTab!=='sos'?<DriverFontGate>{screen}</DriverFontGate>:screen}
           {mode==='user'&&mobileAccount.user?.id&&model.trip?<JourneySharing key={mobileAccount.user.id+':'+model.trip.startedAt} c={c} contacts={emergencyContacts} visible={shownTab==='ride'} showShortcut={shownTab!=='sos'} onOpen={()=>navigate('ride')} notice={notice}/>:null}
         </ScrollView>

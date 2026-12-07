@@ -38,7 +38,7 @@ function Person({ c, item, onDelete, onCall }) {
   </Card>;
 }
 
-export default function Profile({ c, model, patch, onChangeContacts, onFeature, notice, onCall, onChangeSafety, nativeAvailable, appActive, motionAvailable, motionStats, nativeDetails, onGetGPS, onLockMonitor, lockStatus }) {
+export default function Profile({ c, registeredPeople, model, patch, onChangeContacts, onFeature, notice, onCall, onChangeSafety, nativeAvailable, appActive, motionAvailable, motionStats, nativeDetails, onGetGPS, onLockMonitor, lockStatus }) {
   const [adding, setAdding] = useState(false);
   const [kind, setKind] = useState('contact');
   const [name, setName] = useState('');
@@ -82,6 +82,8 @@ export default function Profile({ c, model, patch, onChangeContacts, onFeature, 
       <SectionLabel c={c} title="Trusted drivers" right={`${drivers.length} saved`} />
       {!drivers.length && <Card c={c}><Label color={c.muted} size={14}>Add a sober driver you know. Tisvike cannot verify their sobriety.</Label></Card>}
       {drivers.map(item => <Person key={item.id} item={item} c={c} onDelete={deleteContact} onCall={onCall} />)}
+      {/* TISVIKE_PROFILE_TRUSTED_CONTACTS_V1 */}
+      {registeredPeople}
       {adding ? <Card c={c} style={{ marginTop: 15 }}>
         <Label color={c.ink} weight="900" size={18} style={{ marginBottom: 12 }}>New person</Label>
         <View style={{ flexDirection: 'row', gap: 8, marginBottom: 13 }}>

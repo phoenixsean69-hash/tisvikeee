@@ -1,0 +1,11 @@
+{
+  "src/navigation/workspaces.js": true,
+  "src/features/auth/profile-core.js": true,
+  "src/features/auth/offline-account.js": true,
+  "src/screens/AuthScreen.js": true,
+  "src/screens/RolePanel.js": true,
+  "App.js": true,
+  "src/features/trusted/trusted-core.js": false,
+  "src/screens/TrustedPeople.js": false,
+  "src/screens/TrustedWorkspace.js": false
+}
