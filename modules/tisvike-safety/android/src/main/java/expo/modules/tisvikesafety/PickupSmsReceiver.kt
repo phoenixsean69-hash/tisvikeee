@@ -96,6 +96,7 @@ class PickupSmsReceiver:BroadcastReceiver(){
       if(age < -10L*60*1000 || age > 6L*60*60*1000)return
       val body=parts.joinToString(""){it.messageBody?:""}
       PickupInbox.ingest(context,null,sender,body)
+      ScheduledSmsInbox.ingest(context,sender,body)
     }catch(_:Exception){} // Never log SMS or interfere with the default SMS app.
   }
 }

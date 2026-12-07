@@ -11,7 +11,10 @@ import {
   findNearbyTransport, composeSafetyText,
 } from './src/services/device';
 import Home from './src/screens/Home';
+import InzwiSetup from './src/features/user/InzwiSetup'; // INZWI_V2_OPTIONAL_SETUP
 import Ride from './src/screens/Ride';
+import {useScheduledRides} from './src/features/ride/useScheduledRides';
+import {ScheduledRidesPanel,ScheduledRidePrompt} from './src/screens/ScheduledRides';
 import {useDriverPickup,DriverPickupPanel,DriverPickupModal,pickupRequestId} from './src/screens/DriverPickup'; // TISVIKE_SMS_FIRST_V1
 import {createPickupSms} from './src/services/pickup-sms';
 import {getAvailabilityService} from './src/config/appwrite';
@@ -28,6 +31,7 @@ import RegisterVehicle from './src/features/driver/RegisterVehicle';
 import {resolveRoute,visibleWorkspaceTab} from './src/navigation/workspaces';
 import AuthScreen from './src/screens/AuthScreen';
 import useMobileAccount from './src/features/auth/useMobileAccount';
+import {bindScheduledInbox} from './src/services/scheduled-inbox';
 import InzwiPanel, {stopInzwi} from './src/features/user/InzwiPanel'; // INZWI_V1_NATIVE_TEST
 import AccountPanel from './src/screens/AccountPanel';
 import {Journeys} from './src/screens/Workspace';
@@ -67,6 +71,12 @@ export default function App() {
   const mobileAccount = useMobileAccount();
   const mobileRole = useMobileRole(mobileAccount);
   const mode = accountRoute(mobileAccount, mobileRole);
+  // TISVIKE_P05C_ACCOUNT_BOUND_SMS
+  useEffect(()=>{
+    if(mode==='driver'||mode==='user'||mode==='trusted_user'||mobileAccount.status==='signedOut'){
+      try{bindScheduledInbox(mobileAccount.status==='signedOut'?'':mobileAccount.user?.id,mode);}catch(_){}
+    }
+  },[mode,mobileAccount.user?.id,mobileAccount.status]);
   const safetyLocationOwner=mode==='user'?mobileAccount.user?.id||null:null;
   const rideOwner=useRef(safetyLocationOwner);rideOwner.current=safetyLocationOwner;
   const previousSafetyOwner=useRef(null);
@@ -597,6 +607,10 @@ export default function App() {
   }
 
   const driverPickup=useDriverPickup({owner:mode==='driver'?mobileAccount.user?.id:null,online:mode==='driver'&&mobileAccount.status==='signedIn'&&mobileAccount.onlineConfirmed===true,settled:mode==='driver'||mode==='user'||mode==='trusted_user'||mobileAccount.status==='signedOut',blocked:!!alarm||!!lockStatus.checking,notice});
+  // TISVIKE_P06A_SCHEDULED_UI
+  const [plannedOpen,setPlannedOpen]=useState(false);
+  useEffect(()=>{setPlannedOpen(false);},[mode,mobileAccount.user?.id]);
+  const scheduled=useScheduledRides({owner:['user','driver'].includes(mode)?mobileAccount.user?.id:null,role:mode,online:mobileAccount.status==='signedIn'&&mobileAccount.onlineConfirmed===true,blocked:!!alarm||!!lockStatus.checking||!!driverPickup.prompt,notice:(t,m)=>PlatformAlert.alert(t,m),onStarted:()=>driverPickup.refresh(true)});
   const waysDriverStatus=useWaysDriver({owner:driverPickup.owner,online:driverPickup.online,summary:driverPickup.summary,notice});
   const rideStatus=usePassengerRide({owner:mode==='user'?mobileAccount.user?.id:null,online:mode==='user'&&mobileAccount.onlineConfirmed===true,trip:model.trip,notice:(t,m)=>PlatformAlert.alert(t,m)});
   useTrustedRideNotice({owner:mode==='trusted_user'?mobileAccount.user?.id:null,online:mode==='trusted_user'&&mobileAccount.onlineConfirmed===true,notice:(t,m)=>PlatformAlert.alert(t,m)});
@@ -633,7 +647,7 @@ export default function App() {
       ? <DriverPickupPanel key={mobileAccount.user?.id+':trips'} c={c} pickup={driverPickup} kind="trips"/>
       : <Journeys c={c} mode={mode} model={model} onRide={()=>ride(true)} />;
   } else if (shownTab === 'home') {
-    screen = <Home c={c} safetyLocation={safetyLocationOwner&&hydrated?<SafetyLocationPanel key={safetyLocationOwner} c={c} model={model} owner={safetyLocationOwner} onChange={changeSafetyLocation} onGps={()=>currentPosition()} nativeSupported={nativeSafetyLocationAvailable()} monitorActive={lockStatus.active||lockStatus.checking}/>:null} trip={model.trip} onTool={openTool} onRide={() => ride(true)} onTrusted={() => ride(true)}
+    screen = <Home c={c} voiceSetup={mode==='user'&&inzwiOwner&&!feature&&!model.trip&&!alarm&&!lockStatus.active&&!lockStatus.checking?<InzwiSetup key={inzwiOwner} c={c} owner={inzwiOwner} onOpen={()=>openTool('voice')}/>:null} safetyLocation={safetyLocationOwner&&hydrated?<SafetyLocationPanel key={safetyLocationOwner} c={c} model={model} owner={safetyLocationOwner} onChange={changeSafetyLocation} onGps={()=>currentPosition()} nativeSupported={nativeSafetyLocationAvailable()} monitorActive={lockStatus.active||lockStatus.checking}/>:null} trip={model.trip} onTool={openTool} onRide={() => ride(true)} onTrusted={() => ride(true)}
       onSOS={() => navigate('sos')} onContacts={() => navigate('profile')} onCheckIn={checkIn} />;
   } else if (shownTab === 'ride') {
     screen = <Ride c={c} trip={model.trip} places={model.places} drivers={trustedDrivers} onTool={openTool} rideType={rideType} contacts={emergencyContacts} accountId={mobileAccount.user?.id} accountOnline={mobileAccount.status==='signedIn'&&mobileAccount.onlineConfirmed===true}
@@ -663,6 +677,9 @@ export default function App() {
     screen = <>{mode!=='guest'?<><AccountPanel c={c} account={mobileAccount} /><RolePanel key={mobileAccount.user?.id||'guest'} c={c} account={mobileAccount} role={mobileRole}/></>:null}<Profile registeredPeople={mode==='user'?<TrustedPeople key={mobileAccount.user?.id+':registered'} c={c} account={mobileAccount} role="user" compact/>:null} c={c} model={model} patch={patch} onChangeContacts={changeContacts} onFeature={setFeature} notice={notice}
       onCall={call} onChangeSafety={changeSafety} nativeAvailable={nativeReady()} nativeDetails={nativeDiagnostic()} appActive={appActive} motionAvailable={motionAvailable} motionStats={motionStats} onGetGPS={()=>currentPosition()} onLockMonitor={toggleLockMonitor} lockStatus={lockStatus} /></>;
   }
+  if((mode==='user'&&shownTab==='ride')||(mode==='driver'&&shownTab==='requests')){
+    screen=plannedOpen?<><Action c={c} title="Back to immediate rides" tone="outline" onPress={()=>setPlannedOpen(false)}/><ScheduledRidesPanel key={mobileAccount.user?.id} c={c} s={scheduled} places={model.places||[]} drivers={trustedDrivers} onGps={()=>currentPosition()} onDirections={p=>execute(()=>openDirections(p))} onTrips={()=>{setPlannedOpen(false);navigate('requests');}} newId={pickupRequestId}/></>:<><Action c={c} title={mode==='driver'?'Scheduled rides':'Plan My Ride'} icon="clock" onPress={()=>setPlannedOpen(true)}/>{screen}</>;
+  }
   if(mode==='driver'&&shownTab==='profile'&&!feature){screen=<DriverProfile key={mobileAccount.user.id} c={c} account={mobileAccount} onTool={openTool} onNavigate={navigate}>{screen}</DriverProfile>;}
 
   return (
@@ -690,6 +707,7 @@ export default function App() {
           {mode==='driver'?(shownTab==='home'||shownTab==='trips'||shownTab==='earnings'||shownTab==='sos'?<DriverBottomNav active={shownTab} onSelect={navigate}/>:null):<BottomNav c={c} active={shownTab} mode={mode} onSelect={navigate} />}
         </View>:null}
       </KeyboardAvoidingView>
+      {mode==='driver'&&!alarm&&!driverPickup.prompt?<ScheduledRidePrompt c={c} s={scheduled} onReview={()=>{navigate('requests');setPlannedOpen(true);}}/>:null}
       {mode==='driver'?<DriverPickupModal key={mobileAccount.user?.id} c={c} pickup={driverPickup} onCall={call} onReview={()=>navigate('requests')}/>:null}
       <Modal visible={!!alarm} transparent animationType="fade" onRequestClose={cancelAlert}>
         <View style={{ flex: 1, justifyContent: 'center', padding: 22, backgroundColor: '#102544B8' }}>

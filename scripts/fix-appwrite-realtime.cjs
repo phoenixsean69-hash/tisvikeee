@@ -34,7 +34,7 @@ function plan(root){
 function main(){
  test();const mode=process.argv[2];if(mode==='--self-test')return;
  assert(['--apply','--postinstall'].includes(mode),'Usage: node TISVIKE_Realtime_Android_Fix.cjs --apply');
- const root=process.cwd();assert.equal(path.basename(root).toLowerCase(),'tisvike','Run inside Documents\\Tisvike');assert(fs.existsSync(path.join(root,'App.js')),'App.js missing');
+ const root=process.cwd();assert.equal(JSON.parse(fs.readFileSync(path.join(root,'package.json'),'utf8')).name,'tisvike','Not the Tisvike project');assert(fs.existsSync(path.join(root,'App.js')),'App.js missing');
  const changes=plan(root);const packageFile=path.join(root,'package.json');const hookFile=path.join(root,'scripts','fix-appwrite-realtime.cjs');const command='node scripts/fix-appwrite-realtime.cjs --postinstall';
  if(mode==='--apply'){
   const before=fs.readFileSync(packageFile,'utf8');const pkg=JSON.parse(before);pkg.scripts??={};const prior=pkg.scripts.postinstall||'';

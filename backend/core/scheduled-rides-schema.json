@@ -1,0 +1,169 @@
+{
+  "tables": [
+    {
+      "id": "scheduled_rides",
+      "rowSecurity": true,
+      "permissions": [],
+      "columns": [
+        {
+          "key": "passengerId",
+          "type": "varchar",
+          "required": true,
+          "size": 36
+        },
+        {
+          "key": "driverId",
+          "type": "varchar",
+          "required": true,
+          "size": 36
+        },
+        {
+          "key": "pickupLabel",
+          "type": "varchar",
+          "required": true,
+          "size": 100
+        },
+        {
+          "key": "pickup",
+          "type": "varchar",
+          "required": true,
+          "size": 64
+        },
+        {
+          "key": "destination",
+          "type": "varchar",
+          "required": true,
+          "size": 64
+        },
+        {
+          "key": "drop",
+          "type": "varchar",
+          "required": true,
+          "size": 64
+        },
+        {
+          "key": "pickupAt",
+          "type": "datetime",
+          "required": true
+        },
+        {
+          "key": "identification",
+          "type": "varchar",
+          "required": true,
+          "size": 200
+        },
+        {
+          "key": "createdAt",
+          "type": "datetime",
+          "required": true
+        },
+        {
+          "key": "updatedAt",
+          "type": "datetime",
+          "required": true
+        },
+        {
+          "key": "state",
+          "type": "varchar",
+          "required": true,
+          "size": 24
+        }
+      ],
+      "indexes": [
+        {
+          "key": "passenger_lookup",
+          "type": "key",
+          "columns": [
+            "passengerId"
+          ]
+        },
+        {
+          "key": "driver_lookup",
+          "type": "key",
+          "columns": [
+            "driverId"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "scheduled_ride_events",
+      "rowSecurity": true,
+      "permissions": [],
+      "columns": [
+        {
+          "key": "requestId",
+          "type": "varchar",
+          "required": true,
+          "size": 32
+        },
+        {
+          "key": "actorId",
+          "type": "varchar",
+          "required": true,
+          "size": 36
+        },
+        {
+          "key": "state",
+          "type": "varchar",
+          "required": true,
+          "size": 24
+        },
+        {
+          "key": "at",
+          "type": "datetime",
+          "required": true
+        }
+      ],
+      "indexes": [
+        {
+          "key": "request_lookup",
+          "type": "key",
+          "columns": [
+            "requestId"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "scheduled_ride_slots",
+      "rowSecurity": true,
+      "permissions": [],
+      "columns": [
+        {
+          "key": "driverId",
+          "type": "varchar",
+          "required": true,
+          "size": 36
+        },
+        {
+          "key": "requestId",
+          "type": "varchar",
+          "required": true,
+          "size": 32
+        },
+        {
+          "key": "slotAt",
+          "type": "datetime",
+          "required": true
+        }
+      ],
+      "indexes": [
+        {
+          "key": "slot_cleanup",
+          "type": "key",
+          "columns": [
+            "slotAt"
+          ]
+        },
+        {
+          "key": "request_lookup",
+          "type": "key",
+          "columns": [
+            "requestId"
+          ]
+        }
+      ]
+    }
+  ]
+}

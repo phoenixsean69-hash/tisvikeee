@@ -25,6 +25,8 @@ export function createHandler({fetcher=fetch,env=process.env}={}) {
 
    // TISVIKE_TRUSTED_USER_V1
    if(typeof input?.op==='string'&&input.op.startsWith('trusted.')){if(req.bodyText.length>2048)return fail(400,'invalid_request');const {handleTrusted}=await import('./trusted-users.js');return await handleTrusted({input,id,server,request,reply,fail});}
+   if(['onlineRide.create','smsTrip.accept'].includes(input?.op)&&typeof input.requestId==='string'){const {isScheduledReference}=await import('./scheduled-rides.js');if(await isScheduledReference({request,server,requestId:input.requestId}))return fail(409,'use_scheduled_ride_operation');}
+   if(typeof input?.op==='string'&&input.op.startsWith('scheduledRide.')){if(req.bodyText.length>2048)return fail(400,'invalid_request');const {handleScheduledRide}=await import('./scheduled-rides.js');return await handleScheduledRide({input,id,server,request,reply,fail});}
    if(typeof input?.op==='string'&&input.op.startsWith('onlineRide.')){if(req.bodyText.length>2048)return fail(400,'invalid_request');const {handleOnlineRide}=await import('./ways-link.js');return await handleOnlineRide({input,id,server,request,reply,fail});}
    if(typeof input?.op==='string'&&input.op.startsWith('report.')){if(req.bodyText.length>2048)return fail(400,'invalid_request');const {handleJourneyReports}=await import('./journey-report.js');return await handleJourneyReports({input,id,server,request,reply,fail});}
    // W02: authenticated link and tracking eligibility, no GPS data yet.

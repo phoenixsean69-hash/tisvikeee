@@ -1,0 +1,10 @@
+import assert from 'node:assert/strict';
+import {reminderSnapshot} from '../src/services/scheduled-reminders-core.mjs';
+const now=1800000000000,owner='driver1',r={requestId:'a'.repeat(32),driverId:owner,state:'accepted',pickupAt:new Date(now+3600000).toISOString()};
+const run=rows=>reminderSnapshot(owner,rows,now);
+assert.deepEqual(run([r]),[{id:r.requestId,at:now+3600000}]);
+for(const state of ['pending','declined','cancelled','expired','started','completed'])assert.deepEqual(run([{...r,state}]),[]);
+assert.deepEqual(run([{...r,pickupAt:new Date(now-900001).toISOString()}]),[]);
+assert.deepEqual(run([{...r,pickupAt:new Date(now-900000).toISOString()}]),[{id:r.requestId,at:now-900000}]);
+assert.throws(()=>run([r,r]));assert.throws(()=>run([{...r,driverId:'other'}]));assert.throws(()=>run([{...r,pickupAt:'bad'}]));assert.throws(()=>run([{...r,state:'bad'}]));assert.throws(()=>run([{...r,pickupAt:new Date(now+99*86400000).toISOString()}]));assert.throws(()=>run([{...r,requestId:'bad'}]));assert.deepEqual(run([]),[]);
+console.log('PASS 16 reminder snapshot fixture checks');

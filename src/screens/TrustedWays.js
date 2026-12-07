@@ -1,5 +1,6 @@
 import React,{useEffect,useRef,useState} from 'react';
-import {AppState,View,Image,Linking,Platform,PanResponder,Pressable} from 'react-native';
+import {AppState,View,Linking} from 'react-native';
+import SharedMap from '../components/SharedMap';
 import {Card,Label,Action,ScreenHeading,Icon} from '../components/UI';
 import {getAvailabilityService,watchTrustedChanges} from '../config/appwrite';
 import {canUseTrusted} from '../features/trusted/trusted-core';
@@ -8,43 +9,13 @@ const configuredTileBase=process.env.EXPO_PUBLIC_TISVIKE_WAYS_TILES_URL||'';
 const tileBase=configuredTileBase||(__DEV__?'https://tile.openstreetmap.org':'');
 const configured=/^https:\/\/[A-Za-z0-9.-]+(?::[0-9]+)?(?:\/[A-Za-z0-9_.-]+)*$/.test(tileBase);
 const fixOk=p=>p&&Number.isFinite(p.lat)&&Math.abs(p.lat)<=90&&Number.isFinite(p.lon)&&Math.abs(p.lon)<=180&&Number.isFinite(p.accuracy)&&Number.isFinite(Date.parse(p.receivedAt));
-const TILE=256,HEIGHT=310;
-const clamp=(x,a,b)=>Math.min(b,Math.max(a,x));
-const wrap=(x,n)=>((x%n)+n)%n;
-function worldPoint(p,z){const n=TILE*2**z,lat=clamp(p.lat,-85.05112878,85.05112878)*Math.PI/180;return {x:wrap((p.lon+180)/360*n,n),y:clamp((1-Math.asinh(Math.tan(lat))/Math.PI)/2*n,0,n-0.000001)};}
-function geoPoint(p,z){const n=TILE*2**z;return {lon:wrap(p.x,n)/n*360-180,lat:Math.atan(Math.sinh(Math.PI*(1-2*clamp(p.y,0,n)/n)))*180/Math.PI};}
-function mapOffset(p,center,z){const n=TILE*2**z,a=worldPoint(p,z),b=worldPoint(center,z);return {x:wrap(a.x-b.x+n/2,n)-n/2,y:a.y-b.y};}
-function visibleTiles(center,z,w,h){if(w<=0||h<=0)return [];const b=worldPoint(center,z),n=2**z,l=b.x-w/2,t=b.y-h/2,tiles=[];for(let y=Math.max(0,Math.floor(t/TILE));y<=Math.min(n-1,Math.ceil((t+h)/TILE)-1);y++)for(let x=Math.floor(l/TILE);x<=Math.ceil((l+w)/TILE)-1;x++)tiles.push({key:z+':'+x+':'+y,x:wrap(x,n),y,left:x*TILE-l,top:y*TILE-t});return tiles;}
-function followCenter(p,center,z,w,h){const d=mapOffset(p,center,z);return Math.abs(d.x)>w*.28||Math.abs(d.y)>h*.28?{lat:p.lat,lon:p.lon}:center;}
 function MapCard({c,p}){
- const [enabled,setEnabled]=useState(false),[zoom,setZoom]=useState(16),[size,setSize]=useState({w:0,h:HEIGHT}),[center,setCenter]=useState(()=>({lat:p.lat,lon:p.lon})),[follow,setFollow]=useState(true),[failed,setFailed]=useState(false);
- const latest=useRef({p,center,zoom});latest.current={p,center,zoom};const drag=useRef(null);
- const pan=useRef(null);if(!pan.current)pan.current=PanResponder.create({onMoveShouldSetPanResponder:(_,g)=>Math.abs(g.dx)>8||Math.abs(g.dy)>8,onPanResponderGrant:()=>{const v=latest.current;drag.current={origin:worldPoint(v.center,v.zoom),z:v.zoom};setFollow(false);},onPanResponderMove:(_,g)=>{const d=drag.current;if(d)setCenter(geoPoint({x:d.origin.x-g.dx,y:d.origin.y-g.dy},d.z));},onPanResponderRelease:()=>{drag.current=null;},onPanResponderTerminate:()=>{drag.current=null;},onPanResponderTerminationRequest:()=>false});
- useEffect(()=>{if(follow&&size.w>0)setCenter(old=>followCenter(p,old,zoom,size.w,size.h));},[p.lat,p.lon,follow,zoom,size.w,size.h]);
- const d=mapOffset(p,center,zoom),left=size.w/2+d.x,top=size.h/2+d.y;
- const markerVisible=left>=0&&left<=size.w&&top>=0&&top<=size.h;
- const mpp=40075016.686*Math.max(.000001,Math.cos(clamp(p.lat,-85,85)*Math.PI/180))/(TILE*2**zoom),accuracyRadius=clamp(Math.max(0,p.accuracy)/mpp,0,Math.max(size.w,size.h)*2);
- const tiles=enabled&&configured?visibleTiles(center,zoom,size.w,size.h):[];
- const external='https://www.openstreetmap.org/?mlat='+encodeURIComponent(p.lat)+'&mlon='+encodeURIComponent(p.lon)+'#map='+zoom+'/'+p.lat+'/'+p.lon;
- const recenter=()=>{setCenter({lat:p.lat,lon:p.lon});setFollow(true);};
- const changeZoom=delta=>{setZoom(z=>clamp(z+delta,12,18));if(follow)recenter();};
- const btn=(title,action,disabled=false)=><Pressable accessibilityRole="button" accessibilityLabel={title} disabled={disabled} onPress={action} style={{minHeight:44,minWidth:44,alignItems:'center',justifyContent:'center',paddingHorizontal:9,borderWidth:1,borderColor:c.border,borderRadius:9,backgroundColor:c.surface,opacity:disabled ? .45 : 1}}><Label color={c.ink} size={14} weight="800">{title}</Label></Pressable>;
- return <View style={{marginTop:10,gap:8}}>
- {configured?enabled?<>
-  <View onLayout={e=>{const {width,height}=e.nativeEvent.layout;setSize(old=>Math.abs(old.w-width)<.5&&Math.abs(old.h-height)<.5?old:{w:width,h:height});}} style={{height:HEIGHT,width:'100%',overflow:'hidden',borderRadius:12,borderWidth:1,borderColor:c.border,backgroundColor:'#E3E9E9',...(Platform.OS==='web'?{touchAction:'none'}:{})}}>
-   <View {...pan.current.panHandlers} style={{position:'absolute',left:0,top:0,right:0,bottom:0,overflow:'hidden'}}>
-   {tiles.map(t=><Image key={t.key} accessible={false} source={{uri:tileBase+'/'+zoom+'/'+t.x+'/'+t.y+'.png',...(Platform.OS==='web'?{}:{headers:{'User-Agent':'Tisvike/3.4 (+https://tisvike.vercel.app/)'}})}} onError={()=>setFailed(true)} fadeDuration={0} resizeMode="stretch" style={{position:'absolute',left:t.left,top:t.top,width:TILE,height:TILE}}/>)}
-   {markerVisible&&size.w>0?<View pointerEvents="none" style={{position:'absolute',left:0,top:0,right:0,bottom:0}}><View style={{position:'absolute',left:left-accuracyRadius,top:top-accuracyRadius,width:accuracyRadius*2,height:accuracyRadius*2,borderRadius:accuracyRadius,backgroundColor:'#124B9D20',borderColor:'#124B9D55',borderWidth:1}}/><View style={{position:'absolute',left:left-19,top:top-19,width:38,height:38,borderRadius:19,backgroundColor:'#124B9D',borderWidth:3,borderColor:'#FFFFFF',alignItems:'center',justifyContent:'center'}}><Icon name="car" size={22} color="#FFFFFF"/></View></View>:null}
-   </View>
-   <View style={{position:'absolute',right:4,bottom:4,backgroundColor:'#FFFFFF',paddingHorizontal:5,paddingVertical:3,borderRadius:3}}><Pressable accessibilityRole="link" onPress={()=>Linking.openURL('https://www.openstreetmap.org/copyright').catch(()=>{})}><Label color="#102544" size={10}>{'\u00a9 OpenStreetMap contributors'}</Label></Pressable></View>
-  </View>
-  <View style={{flexDirection:'row',alignItems:'center',gap:6,flexWrap:'wrap'}}>{btn('-',()=>changeZoom(-1),zoom<=12)}{btn('+',()=>changeZoom(1),zoom>=18)}{btn(follow?'Following driver':'Follow driver',recenter)}{btn('Hide map',()=>setEnabled(false))}</View>
-  {failed?<Label color={c.orange} size={12}>Some street tiles could not load. The vehicle marker still uses the last received GPS fix.</Label>:null}
-  <Label color={c.muted} size={12}>Drag to explore. The blue car marks the latest received location; the shaded circle shows estimated accuracy.</Label>
- </>:<><Label color={c.muted} size={12}>Street tiles are supplied by an external map service. Showing the map reveals the approximate viewed area to that provider.</Label><Action c={c} title="Show live map" icon="route" onPress={()=>{recenter();setFailed(false);setEnabled(true);}}/></>:<Label color={c.orange} size={12}>Street map provider is not configured. Configure an approved HTTPS tile provider for release builds.</Label>}
- <Label color={c.muted} size={12}>GPS accuracy: about {Math.round(p.accuracy)} m</Label>
- <Action c={c} title="Open latest position in map" tone="outline" onPress={()=>Linking.openURL(external).catch(()=>{})}/><Label color={c.muted} size={11}>Opening an external map shares this position with OpenStreetMap.</Label>
- </View>;
+ const [enabled,setEnabled]=useState(false),[error,setError]=useState(false);const map=useRef(null),ready=useRef(false),latest=useRef(p);latest.current=p;
+ const publish=()=>{const v=latest.current;if(ready.current&&fixOk(v))map.current?.send({type:'fix',lat:v.lat,lon:v.lon,accuracy:v.accuracy});};
+ useEffect(()=>{if(enabled)publish();},[enabled,p.lat,p.lon,p.accuracy]);
+ const external='https://www.openstreetmap.org/?mlat='+encodeURIComponent(p.lat)+'&mlon='+encodeURIComponent(p.lon)+'#map=16/'+p.lat+'/'+p.lon;
+ return <View style={{marginTop:10,gap:8}}>{configured?enabled?<><View style={{height:340,width:'100%',overflow:'hidden',borderRadius:12,borderWidth:1,borderColor:c.border}}><SharedMap ref={map} mode="live" onMessage={m=>{if(m.type==='ready'){ready.current=true;publish();}if(m.type==='error'){ready.current=false;setError(true);}}} onError={()=>{ready.current=false;setError(true);}}/></View>{error?<Label color={c.orange} size={12}>Map could not load. Close and reopen it to retry.</Label>:null}<Action c={c} title="Hide map" tone="outline" onPress={()=>{ready.current=false;setEnabled(false);}}/><Label color={c.muted} size={12}>Pinch or drag to explore. Tap Follow driver to resume following.</Label></>:<><Label color={c.muted} size={12}>Street tiles are supplied by an external service. Showing the map reveals the approximate viewed area to that provider.</Label><Action c={c} title="Show live map" icon="route" onPress={()=>{setError(false);setEnabled(true);}}/></>:<Label color={c.orange} size={12}>Street map provider not configured. Configure an approved HTTPS tile provider for release builds.</Label>}
+ <Label color={c.muted} size={12}>GPS accuracy: about {Math.round(p.accuracy)} m</Label><Action c={c} title="Open latest position in map" tone="outline" onPress={()=>Linking.openURL(external).catch(()=>{})}/><Label color={c.muted} size={11}>Opening an external map shares this position with OpenStreetMap.</Label></View>;
 }
 export default function TrustedWays({c,account,onNavigate}){
  const owner=account.user?.id,online=canUseTrusted(account,'trusted_user');

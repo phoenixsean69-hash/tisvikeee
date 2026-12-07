@@ -49,6 +49,28 @@ class TisvikeSafetyModule : Module() {
       val c=appContext.reactContext ?: error("Android context unavailable")
       PickupInbox.manual(c,owner,sender,body)
     }
+    // TISVIKE_P05C_SCHEDULED_SMS
+    Function("configureScheduledSmsInbox") { owner:String, role:String, enabled:Boolean ->
+      val c=appContext.reactContext ?: error("Android context unavailable")
+      ScheduledSmsInbox.configure(c,owner,role,enabled)
+    }
+    Function("clearOtherScheduledSmsInbox") { owner:String, role:String ->
+      val c=appContext.reactContext ?: error("Android context unavailable")
+      ScheduledSmsInbox.clearOther(c,owner,role)
+    }
+    Function("scheduledSmsInbox") { owner:String, role:String ->
+      val c=appContext.reactContext ?: error("Android context unavailable")
+      ScheduledSmsInbox.snapshot(c,owner,role)
+    }
+    // TISVIKE_P05E_REMINDERS
+    Function("bindScheduledReminders") { owner:String ->
+      val c=appContext.reactContext ?: error("Android context unavailable")
+      ScheduledReminders.bind(c,owner)
+    }
+    Function("replaceScheduledReminders") { owner:String, rows:String ->
+      val c=appContext.reactContext ?: error("Android context unavailable")
+      ScheduledReminders.replace(c,owner,rows)
+    }
     // TISVIKE_COMBINED_RELEASE_V2 - independent journey service and navigation voice
     AsyncFunction("startJourneyTracking") { base: String, owner: String, expires: Double ->
       val context = appContext.reactContext ?: error("Android context unavailable")
@@ -81,8 +103,40 @@ class TisvikeSafetyModule : Module() {
       val context = appContext.reactContext ?: error("Android context unavailable")
       val activity = appContext.currentActivity ?: error("Open Tisvike first")
       check(!activity.isFinishing && activity.hasWindowFocus()) { "Start Inzwi while Tisvike is visible" }
+      check(!PersonalLockedService.active() && !PersonalVoiceAndroid.isBusy()) { "Stop personal Inzwi first" }
       InzwiService.arm(context,owner)
     }
+    // INZWI_V2_PERSONAL_FOREGROUND
+    AsyncFunction("personalVoiceInfo") { owner: String ->
+      val context=appContext.reactContext ?: error("Android context unavailable")
+      PersonalVoiceAndroid.info(context,owner)
+    }
+    AsyncFunction("capturePersonalVoice") { owner: String, label: Int, inspect: Boolean ->
+      val context=appContext.reactContext ?: error("Android context unavailable")
+      val activity=appContext.currentActivity ?: error("Open Tisvike first")
+      PersonalVoiceAndroid.capture(context,activity,owner,label,inspect)
+    }
+    // INZWI_V2_PERSONAL_STREAM
+    AsyncFunction("startPersonalVoiceStream") { owner: String ->
+      val context=appContext.reactContext ?: error("Android context unavailable")
+      val activity=appContext.currentActivity ?: error("Open Tisvike first")
+      PersonalVoiceAndroid.startStream(context,activity,owner)
+    }
+    Function("personalVoiceStreamStatus") { owner: String -> PersonalVoiceAndroid.streamStatus(owner) }
+    Function("cancelPersonalVoice") { PersonalLockedService.stop(); PersonalVoiceAndroid.cancel(); true }
+    AsyncFunction("deletePersonalVoice") { owner: String ->
+      val context=appContext.reactContext ?: error("Android context unavailable")
+      PersonalVoiceAndroid.delete(context,owner)
+    }
+    // INZWI_V2_PERSONAL_LOCKED
+    Function("cancelForegroundPersonalVoice") { PersonalVoiceAndroid.cancelForeground(); true }
+    AsyncFunction("startLockedPersonalVoice") { owner: String ->
+      val context=appContext.reactContext ?: error("Android context unavailable")
+      val activity=appContext.currentActivity ?: error("Open Tisvike first")
+      check(!activity.isFinishing && !activity.isDestroyed && activity.hasWindowFocus()) { "Start listening while Tisvike is visible" }
+      PersonalLockedService.launch(context,owner)
+    }
+    Function("lockedPersonalVoiceStatus") { owner: String -> PersonalLockedService.snapshot(owner) }
     Function("stopInzwi") { val context=appContext.reactContext ?: error("Android context unavailable"); InzwiService.disarm(context); true }
     Function("inzwiStatus") { owner: String -> InzwiService.snapshot(owner) }
     Function("armVolumeCall") { number: String, testOnly: Boolean ->

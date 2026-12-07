@@ -13,3 +13,5 @@ web-build/
 Backups/
 *.before-metro-fix*
 package.json.backup
+
+.tisvike-backups/

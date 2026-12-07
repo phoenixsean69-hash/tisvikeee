@@ -11,6 +11,8 @@
   <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
   <!-- TISVIKE_SMS_FIRST_V1 -->
   <uses-permission android:name="android.permission.RECEIVE_SMS" />
+  <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+  <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
   <application>
     <!-- TISVIKE_LOCK_CHECK_V1 -->
     <activity android:name="expo.modules.tisvikesafety.SafetyCheckActivity"
@@ -45,6 +47,15 @@
     </receiver>
     <!-- TISVIKE_OFFLINE_JOURNEY_V1 -->
     <service android:name="expo.modules.tisvikesafety.SmsJourneyService" android:exported="false" android:stopWithTask="false" android:foregroundServiceType="location" />
+    <!-- TISVIKE_P05E_REMINDERS -->
+    <receiver android:name="expo.modules.tisvikesafety.ScheduledReminderReceiver" android:exported="false">
+      <intent-filter>
+        <action android:name="android.intent.action.BOOT_COMPLETED" />
+        <action android:name="android.intent.action.TIME_SET" />
+        <action android:name="android.app.action.SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED" />
+      </intent-filter>
+    </receiver>
+    <service android:name="expo.modules.tisvikesafety.PersonalLockedService" android:exported="false" android:stopWithTask="true" android:foregroundServiceType="microphone" />
   </application>
 </manifest>
 

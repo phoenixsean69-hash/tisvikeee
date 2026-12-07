@@ -113,7 +113,7 @@ export default function Profile({ c, registeredPeople, model, patch, onChangeCon
         setPlacePickerOpen(true);
       }}/></View>
       {model.homeAddress && !model.places?.length ? <Label color={c.red} size={12}>Your old text home address is not a map pin. Please set a precise Home location.</Label> : null}
-      <PlacePicker c={c} visible={placePickerOpen} onClose={()=>setPlacePickerOpen(false)} onGps={onGetGPS}
+      <PlacePicker c={c} visible={placePickerOpen} onClose={()=>setPlacePickerOpen(false)} onGps={onGetGPS} searchPlaces={model.places||[]}
         onSave={p=>patch({places:[...(model.places||[]),p]})}/>
       <SectionLabel c={c} title="Emergency number" />
       <Card c={c}>

@@ -1,0 +1,11 @@
+import assert from 'node:assert/strict';
+import {pickupTime,timeLabel,makeBooking,validList,availableActions} from '../src/services/scheduled-ui-core.mjs';
+const now=Date.parse('2026-12-07T12:00:00Z'),at='2026-12-07T16:30:00.000Z';
+assert.equal(pickupTime('2026-12-07','18:30',now),at);
+assert.equal(timeLabel(at),'2026-12-07 18:30 CAT');
+for(const [d,t] of [['2026-02-30','18:30'],['2026-12-07','24:00'],['2026-12-07','13:00'],['2027-12-07','18:30']])assert.throws(()=>pickupTime(d,t,now));
+const id='a'.repeat(32),input=makeBooking({requestId:id,driverPhone:'0771234567',pickup:{label:'Sonke',lat:-17.31,lon:31.33},drop:{label:'Chipadze',lat:-17.32,lon:31.34},day:'2026-12-07',time:'18:30',identification:'Blue jacket'},now);
+assert.equal(input.driverPhone,'+263771234567');assert.equal(input.pickup,'-17.310000,31.330000');assert.equal(input.pickupAt,at);assert.equal(input.identification,'Blue jacket');
+const r={requestId:id,driverId:'driver1',passengerId:'user1',state:'accepted',pickupAt:at,updatedAt:at};
+assert(validList([r],'driver1','driver'));assert(!validList([r],'driver2','driver'));assert(!validList([r,r],'driver1','driver'));assert.deepEqual(availableActions(r,'driver',now),['cancel']);assert.deepEqual(availableActions(r,'driver',Date.parse(at)-1800000),['start','cancel']);assert.deepEqual(availableActions(r,'user',Date.parse(at)),['cancel']);assert.deepEqual(availableActions({...r,state:'completed'},'driver',now),[]);
+console.log('PASS 17 scheduled UI contract assertions');

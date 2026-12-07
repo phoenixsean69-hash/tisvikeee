@@ -1,12 +1,14 @@
+import PersonalInzwiPanel,{cancelPersonalInzwi} from './PersonalInzwiPanel';
+// INZWI_V2_PERSONAL_PANEL
 import React,{useEffect,useRef,useState} from 'react';
 import {AppState,PermissionsAndroid,Platform} from 'react-native';
 import {requireOptionalNativeModule} from 'expo-modules-core';
 import {Action,Card,Label} from '../../components/UI';
 const native=Platform.OS==='android'?requireOptionalNativeModule('TisvikeSafety'):null;
-export function stopInzwi(){try{native?.stopInzwi?.();}catch(_){} }
+export function stopInzwi(){cancelPersonalInzwi();try{native?.stopInzwi?.();}catch(_){} }
 const messages={idle:'Not listening',starting:'Loading model and microphone',ready_prompt:'Preparing ready cue',listening:'Listening for your Shona command',wake_detected:'Wake phrase recognised',ride_detected:'Ride phrase recognised; wait for cue',awaiting_confirmation:'Say Hongu or Kanzura',test_confirmed:'Test complete - no ride or SMS sent',cancelled:'Cancelled - no ride sent',stopped:'Stopped',expired:'Session expired',failed:'Could not start or continue recognition',voice_unavailable:'Old APK: offline speech voice unavailable',microphone_or_model_unavailable:'Microphone or model unavailable'};
 // TISVIKE_COMBINED_RELEASE_V2
-export default function InzwiPanel({c,account,notice,onReviewRide}){
+function LegacyInzwiPanel({c,account,notice,onReviewRide}){
  const owner=account?.user?.id||'',supported=!!native?.startInzwi&&!!native?.inzwiStatus;
  const [status,setStatus]=useState({active:false,status:'idle'}),[busy,setBusy]=useState(false),[error,setError]=useState('');
  const alive=useRef(true),current=useRef(owner),starting=useRef(false);current.current=owner;
@@ -43,3 +45,5 @@ export default function InzwiPanel({c,account,notice,onReviewRide}){
   </>}
  </Card>
 }
+
+export default PersonalInzwiPanel;
